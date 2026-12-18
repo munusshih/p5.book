@@ -153,11 +153,82 @@ export class Book {
     this._pageQueue = Promise.resolve();
     this._addPageOverflowWarned = false;
     if (this._progressive && this.totalPages > 0) {
+      this._startBackgroundRendering();
       // Let synchronous setup finish configuring bleed, spreads and direction.
       queueMicrotask(() => {
         if (this._viewerMode === "grid" && !this._viewerShown) showViewer(this, true);
       });
     } else if (this.totalPages != null) this._createProgressUI();
+  }
+
+  // Hidden tabs usually receive no animation frames. Give both the encoder
+  // and p5 a task source that does not depend on the display refresh cycle.
+  _startBackgroundRendering() {
+    const channel = new MessageChannel();
+    let pending = false, drawing = false, stopped = false;
+    let encode = null, frame;
+    const wake = () => {
+      if (stopped || pending || !document.hidden) return;
+      pending = true;
+      channel.port2.postMessage(null);
+    };
+    const flush = () => {
+      const work = encode;
+      encode = null;
+      work?.();
+    };
+    this._schedulePage = work => {
+      encode = work;
+      if (document.hidden) wake();
+      else frame = requestAnimationFrame(flush);
+    };
+    const visibility = () => {
+      if (document.hidden) {
+        cancelAnimationFrame(frame);
+        wake();
+      } else if (encode) {
+        frame = requestAnimationFrame(flush);
+      }
+    };
+    const stop = () => {
+      stopped = true;
+      document.removeEventListener("visibilitychange", visibility);
+      channel.port1.close();
+      channel.port2.close();
+      this._schedulePage = null;
+      this._stopBackgroundRendering = null;
+    };
+    this._stopBackgroundRendering = stop;
+    channel.port1.onmessage = async () => {
+      pending = false;
+      if (stopped || !document.hidden) return;
+      if (encode) {
+        flush();
+        wake();
+        return;
+      }
+      // Leave p5's own loop intact for tab reactivation. Respect noLoop()
+      // and wait for the previous capture before drawing another page.
+      const p = this._p;
+      if (drawing || !p.isLooping() || this.page >= this.totalPages ||
+          this._pagesProcessed < this.page) return;
+      if (!p._setupDone || p._inUserDraw) {
+        setTimeout(wake, 100);
+        return;
+      }
+      drawing = true;
+      try {
+        await p.redraw();
+        wake();
+      } catch (error) {
+        stop();
+        throw error;
+      } finally {
+        drawing = false;
+      }
+    };
+    document.addEventListener("visibilitychange", visibility);
+    wake();
   }
 
   _createProgressUI() {
@@ -657,7 +728,8 @@ export class Book {
       _resolveThisPage = r;
     });
     prevTail.then(() => {
-      requestAnimationFrame(() => {
+      const schedule = this._schedulePage || requestAnimationFrame;
+      schedule(() => {
         if (pageIndex > 0)
           this._pdf.addPage(
             [this.bleedWidth, this.bleedHeight],
@@ -702,6 +774,7 @@ export class Book {
         this._refreshGrid?.();
         if (this.totalPages != null && pageIndex === this.totalPages - 1) {
           this._p.noLoop();
+          this._stopBackgroundRendering?.();
           this._showViewer();
         }
         _resolveThisPage();
@@ -1076,7 +1149,10 @@ export class Book {
   finish(filename) {
     if (filename) this._filename = filename;
     this._p.noLoop();
-    return this._pageQueue.then(() => this._showViewer());
+    return this._pageQueue.then(() => {
+      this._stopBackgroundRendering?.();
+      this._showViewer();
+    });
   }
 
   /** Download the main PDF using current export settings. */

@@ -529,7 +529,9 @@ function draw() {
 
 Click a finished page to inspect it, then switch back to the grid. A spread appears when both pages are ready. Print, download, 3D and the bleed toggle become available when the book finishes.
 
-The sketch still runs in the browser's draw loop. Long draw calls can delay interaction, and a hidden tab may pause rendering. Use one page per draw so the browser can repaint between pages. Books with an unknown page count open after `finish()`.
+Progressive books with a known page count keep drawing and encoding pages when you switch tabs. Keep the book tab open. Browsers can throttle, freeze or discard background tabs, and rendering pauses during system sleep.
+
+Use one page per draw. Base print layouts on `book.page` or `book.progress` because hidden redraws can run at a different speed from visible animation frames. Sketch code still runs on the main thread, so long draw calls can delay interaction. Books with an unknown page count open after `finish()`.
 
 ### book.setViewerMode( mode )
 
