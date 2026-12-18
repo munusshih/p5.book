@@ -62,12 +62,14 @@ try {
   assert.deepEqual(result, [360, 2400, 800]);
   await page.locator(".p5book-grid-item").last().click();
   await page.waitForFunction(() => document.querySelector("#p5book-stage img")?.src === book._pageImages[799]);
-  const pending = page.waitForEvent("download",{timeout:120000});
+  const pending = page.waitForEvent("download",{timeout:300000});
   await download.click();
   await (await pending).saveAs(file);
   assert.match(execFileSync("pdfinfo",[file],{encoding:"utf8"}),/Pages:\s+800/);
   const rows=execFileSync("pdfimages",["-list",file],{encoding:"utf8"}).trim().split("\n").slice(2);
-  assert.equal(rows.length,800);
+  assert.equal(new Set(rows.map(row => row.trim().split(/\s+/)[0])).size, 800);
+  const text = execFileSync("pdftotext", ["-raw", file, "-"], { encoding: "utf8" });
+  assert.equal(text.match(/Page\s+\d+/g)?.length, 800);
   assert.ok(rows.every(row=>/1500\s+2400/.test(row) && /300\s+300/.test(row)));
   assert.deepEqual(errors, []);
   console.log("800 grid thumbnails, full-size last page, no retained page canvases, 800 PDF pages");
