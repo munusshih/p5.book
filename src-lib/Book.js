@@ -41,7 +41,8 @@ export class Book {
     // Image encoding options (suggestion #2)
     this._imageType = (opts.imageType || "jpeg").toLowerCase();
     this._jpegQuality = opts.jpegQuality ?? 0.92;
-    this._compactPages = opts.compactPages === true;
+    this._progressive = opts.progressive === true;
+    this._compactPages = opts.compactPages ?? this._progressive;
     this._thumbnails = [];
     const autoCanvas = opts.autoCanvas !== false; // suggestion #1
     this._progressBarOverlay = opts.progressBar === true; // full overlay opt-in; default = transparent corner counter
@@ -119,7 +120,7 @@ export class Book {
     this._pageThickMM = 0.1; // mm per leaf (one sheet = two pages)
     this._3dColors = { bg: null, edge: ["#f0ece4", "#f0ece4", "#f0ece4"] };
     this._3dHideColors = false;
-    this._viewerMode = "flipbook";
+    this._viewerMode = this._progressive ? "grid" : "flipbook";
     this._bleedWarnedOnce = false; // suggestion #17
     this.bleed = new Proxy(
       {},
@@ -151,7 +152,12 @@ export class Book {
     this._pagesProcessed = 0; // increments inside rAF so browser can paint each step
     this._pageQueue = Promise.resolve();
     this._addPageOverflowWarned = false;
-    if (this.totalPages != null) this._createProgressUI();
+    if (this._progressive && this.totalPages > 0) {
+      // Let synchronous setup finish configuring bleed, spreads and direction.
+      queueMicrotask(() => {
+        if (this._viewerMode === "grid" && !this._viewerShown) showViewer(this, true);
+      });
+    } else if (this.totalPages != null) this._createProgressUI();
   }
 
   _createProgressUI() {
@@ -693,6 +699,7 @@ export class Book {
           this._drawPrintMarksOn(this._pdf, this._trimW, this._trimH, b);
         this._pagesProcessed++;
         this._updateProgressUI();
+        this._refreshGrid?.();
         if (this.totalPages != null && pageIndex === this.totalPages - 1) {
           this._p.noLoop();
           this._showViewer();

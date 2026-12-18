@@ -3,12 +3,15 @@
 
 import { MM_PER_UNIT } from "./constants.js";
 import styles from "./viewer.css";
-export function showViewer(book) {
+export function showViewer(book, rendering = false) {
   if (book._viewerShown) return;
   book._viewerShown = true;
   book._removeProgressUI();
   let showBleed = book._bleed > 0;
-  let viewItems = book._buildViewItems(showBleed);
+  let viewItems = rendering ? [] : book._buildViewItems(showBleed);
+  const spreads = book._viewSpread && book.totalPages >= 2 && book.totalPages % 2 === 0;
+  const slots = spreads ? book.totalPages / 2 + 1 : book.totalPages;
+  let gridScroll = 0;
   let current = 0;
   let mode = book._viewerMode || "flipbook";
 
@@ -107,20 +110,45 @@ export function showViewer(book) {
       cancelAnimationFrame(animFrameId);
       animFrameId = null;
     }
-    stage.innerHTML = `<div class="p5book-grid">${viewItems
-      .map(
-        (item, i) => `<div class="p5book-grid-item" data-i="${i}">
-        <img loading="lazy" decoding="async" src="${item.thumbnail || item.src}" /><span>${item.label}</span>
-      </div>`,
-      )
-      .join("")}</div>`;
-    stage.querySelectorAll(".p5book-grid-item").forEach((el) => {
-      el.addEventListener("click", () => {
-        current = parseInt(el.dataset.i);
-        setMode("flipbook");
-      });
+    const grid = document.createElement("div");
+    grid.className = "p5book-grid";
+    for (let i = 0; i < (rendering ? slots : viewItems.length); i++) {
+      const card = document.createElement("button");
+      card.className = "p5book-grid-item";
+      card.type = "button";
+      card.dataset.i = i;
+      card.innerHTML = "<span></span>";
+      grid.appendChild(card);
+      updateCard(card, i);
+    }
+    grid.addEventListener("click", event => {
+      const card = event.target.closest(".p5book-grid-item");
+      if (!card || card.disabled) return;
+      gridScroll = stage.scrollTop;
+      current = Number(card.dataset.i);
+      setMode("flipbook");
     });
+    stage.replaceChildren(grid);
+    stage.scrollTop = gridScroll;
   };
+
+  function updateCard(card, i) {
+    const item = viewItems[i];
+    const pair = spreads && i > 0 && i < slots - 1;
+    const label = pair ? `pp. ${2*i}–${2*i+1}` : String(i === slots - 1 ? book.totalPages : i + 1);
+    card.disabled = !item;
+    card.lastElementChild.textContent = item?.label ?? label;
+    const w = pair ? 2 * (book.bleedWidth - book._bleed) : book.bleedWidth;
+    if (rendering) card.style.setProperty("--page-ratio", w / book.bleedHeight);
+    if (!item) return;
+    const image = new Image();
+    image.loading = "lazy";
+    image.decoding = "async";
+    image.alt = "";
+    if (rendering) image.style.aspectRatio = "var(--page-ratio)";
+    image.src = item.thumbnail || item.src;
+    card.prepend(image);
+  }
 
   let animFrameId = null;
   const render3D = () => {
@@ -732,5 +760,46 @@ export function showViewer(book) {
     }
   });
 
+  if (rendering) {
+    const status = document.createElement("span");
+    status.className = "p5book-render-status";
+    toolbar.querySelector("b").after(status);
+    const flip = toolbar.querySelector('option[value="flipbook"]');
+    const locked = toolbar.querySelectorAll('#p5book-btn-download, #p5book-btn-print, #p5book-dl-sel, #p5book-chk-bleed, option[value="3d"]');
+    locked.forEach(el => el.disabled = true);
+    flip.disabled = true;
+    book._refreshGrid = () => {
+      const n = book._pagesProcessed;
+      status.textContent = `${n} / ${book.totalPages} pages`;
+      const index = n - 1;
+      if (spreads && index % 2 === 1 && n < book.totalPages) return;
+      const pair = spreads && index > 0 && n < book.totalPages;
+      const i = viewItems.length;
+      let item;
+      if (pair) {
+        const [left, right] = book._rtl ? [index, index-1] : [index-1, index];
+        const sheet = book._makeSpreadCanvas(book._rawCanvases[left], book._rawCanvases[right]);
+        item = { src: sheet.toDataURL(book._imageType === "png" ? "image/png" : "image/jpeg", book._jpegQuality),
+          label: `pp. ${index}–${n}` };
+        sheet.width = sheet.height = 0;
+      } else {
+        item = { src: book._pageImages[index], thumbnail: book._thumbnails[index],
+          label: spreads ? (index ? "back cover" : "cover") : String(n) };
+      }
+      viewItems.push(item);
+      flip.disabled = false;
+      if (mode === "grid") updateCard(stage.firstElementChild.children[i], i);
+      else {
+        viewer.querySelector("#p5book-page-select").add(new Option(item.label, i));
+        viewer.querySelector("#p5book-next").disabled = current === i;
+      }
+      if (n === book.totalPages) {
+        rendering = false;
+        locked.forEach(el => el.disabled = false);
+        book._refreshGrid = null;
+      }
+    };
+    status.textContent = `0 / ${book.totalPages} pages`;
+  }
   setMode(book._viewerMode || "flipbook");
 }
