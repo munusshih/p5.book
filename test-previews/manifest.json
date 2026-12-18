@@ -1,5 +1,7 @@
 {
-  "a-to-z": "ce9406f2425ba34896c5314c5ac63ed8f32be93bcc6b89d24cf8ebf0b63867e2",
-  "open-assembly": "721b7ee840aea77eff59cd0bc479135ce2df2c7ccb48d08d978aa9a43e98f5e0",
-  "parametric-flipbook": "2be8a155ccaf615d82177b49be45d809b4e522c20f9662e74c521be59768e52b"
+  "a-to-z": "ff7faf4d1a97ebbeb3e818d542ee30b94e351f9e54c0cd28aa79f91084327eb7",
+  "hybrid-text": "b83c3f3fec604564be2d72d09dbe9ed39e27edd33a01c0ddc0eaf49e4ab83c24",
+  "open-assembly": "fde19976ba85de81759603eb26da978264b98e0ce9edcf3d282fda4fea95accf",
+  "optional-vector": "5d8067c54abf934ac05f9917481cb104bf35e1084ba7302a6ee5ff5204cf68f0",
+  "parametric-flipbook": "9e0dcd02b7e51e239b79834a3b5000f77482ba8606016c24a267d073216525e2"
 }
