@@ -2,6 +2,7 @@
 // Receives the Book instance as `book`.
 
 import { MM_PER_UNIT } from "./constants.js";
+import { printBook } from "./print.js";
 import styles from "./viewer.css";
 export function showViewer(book, rendering = false) {
   if (book._viewerShown) return;
@@ -73,6 +74,10 @@ export function showViewer(book, rendering = false) {
       animFrameId = null;
     }
     const item = viewItems[current];
+    if (!item) {
+      stage.textContent = "Rendering the first page…";
+      return;
+    }
     stage.innerHTML = `
       <div class="p5book-flipbook">
         <img src="${item.src}" />
@@ -546,6 +551,30 @@ export function showViewer(book, rendering = false) {
   };
 
   const toolbar = viewer.querySelector(".p5book-toolbar");
+  const enableTextPrint = () => {
+    if (!book._printPages.some(Boolean)) return;
+    const btn = document.createElement("button");
+    btn.textContent = "print single pages";
+    btn.hidden = !book._exportSpread;
+    btn.id = "p5book-btn-text";
+    btn.title = "Choose Save as PDF in the print dialog. Exports individual pages.";
+    btn.onclick = async () => {
+      if (document.getElementById("p5book-paper")) return;
+      btn.disabled = true;
+      const label = btn.textContent;
+      try {
+        await printBook(book, MM_PER_UNIT[book._unit], (n, total) => {
+          btn.textContent = `preparing PDF ${n}/${total}`;
+        });
+      } catch (error) {
+        alert(error.message);
+      } finally {
+        btn.textContent = label;
+        btn.disabled = false;
+      }
+    };
+    toolbar.querySelector("#p5book-btn-download").before(btn);
+  };
   const setMode = (newMode) => {
     mode = newMode;
     const modeSel = viewer.querySelector("#p5book-mode-sel");
@@ -571,11 +600,22 @@ export function showViewer(book, rendering = false) {
     });
   }
 
-  viewer.querySelector("#p5book-btn-download").addEventListener("click", () => {
+  const download = viewer.querySelector("#p5book-btn-download");
+  download.addEventListener("click", async () => {
     const sel = viewer.querySelector("#p5book-dl-sel");
     const val = sel?.value;
-    if (val === "pdf-all") book.saveAllPages();
-    else if (val === "pdf-no-cover") book.saveNoCover();
+    if (val === "pdf-all" || val === "pdf-no-cover") {
+      download.disabled = true;
+      download.textContent = "preparing PDF…";
+      book._onExportProgress = (n, total) => { download.textContent = `PDF ${n}/${total}`; };
+      try {
+        await (val === "pdf-all" ? book.saveAllPages() : book.saveNoCover());
+      } finally {
+        book._onExportProgress = null;
+        download.disabled = false;
+        download.textContent = "download";
+      }
+    }
     else if (val === "cover-wrap") book.saveCover();
     else if (val === "saddle") book.saveSaddleStitch();
     else if (val === "frames-png") book.exportFrames("png");
@@ -587,6 +627,11 @@ export function showViewer(book, rendering = false) {
     try {
       const sel = viewer.querySelector("#p5book-dl-sel");
       const dlType = sel?.value || "pdf-all";
+      const textPrint = toolbar.querySelector("#p5book-btn-text");
+      if (dlType === "pdf-all" && textPrint && !book._exportSpread) {
+        textPrint.click();
+        return;
+      }
       let pdf;
       if (dlType === "pdf-all") {
         pdf = book._buildAllPagesPDF();
@@ -761,6 +806,10 @@ export function showViewer(book, rendering = false) {
   });
 
   if (rendering) {
+    let browsing = false;
+    const interacted = () => { browsing = true; };
+    viewer.addEventListener("click", interacted, { once: true });
+    viewer.addEventListener("change", interacted, { once: true });
     const status = document.createElement("span");
     status.className = "p5book-render-status";
     toolbar.querySelector("b").after(status);
@@ -789,6 +838,7 @@ export function showViewer(book, rendering = false) {
       viewItems.push(item);
       flip.disabled = false;
       if (mode === "grid") updateCard(stage.firstElementChild.children[i], i);
+      else if (i === 0) renderFlipbook();
       else {
         viewer.querySelector("#p5book-page-select").add(new Option(item.label, i));
         viewer.querySelector("#p5book-next").disabled = current === i;
@@ -797,9 +847,14 @@ export function showViewer(book, rendering = false) {
         rendering = false;
         locked.forEach(el => el.disabled = false);
         book._refreshGrid = null;
+        viewer.removeEventListener("click", interacted);
+        viewer.removeEventListener("change", interacted);
+        if (book._viewerMode === "3d" && !browsing && current === 0) setMode("3d");
+        enableTextPrint();
       }
     };
     status.textContent = `0 / ${book.totalPages} pages`;
   }
-  setMode(book._viewerMode || "flipbook");
+  if (!rendering) enableTextPrint();
+  setMode(rendering && book._viewerMode === "3d" ? "flipbook" : book._viewerMode || "flipbook");
 }

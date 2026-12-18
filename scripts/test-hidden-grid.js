@@ -109,7 +109,7 @@ try {
   const { readdir } = await import('node:fs/promises');
   const { execFileSync } = await import('node:child_process');
   let pdf;
-  for (let i=0; i<150 && !pdf; i++) {
+  for (let i=0; i<1500 && !pdf; i++) {
     await delay(200);
     pdf=(await readdir(profile)).find(name=>name.endsWith('.pdf'));
   }
@@ -117,7 +117,9 @@ try {
   const file=join(profile,pdf);
   assert.match(execFileSync('pdfinfo',[file],{encoding:'utf8'}),/Pages:\s+800/);
   const rows=execFileSync('pdfimages',['-list',file],{encoding:'utf8'}).trim().split('\n').slice(2);
-  assert.equal(rows.length,800);
+  assert.equal(new Set(rows.map(row => row.trim().split(/\s+/)[0])).size, 800);
+  const text = execFileSync("pdftotext", ["-raw", file, "-"], { encoding: "utf8" });
+  assert.equal(text.match(/Page\s+\d+/g)?.length, 800);
   assert.ok(rows.every(row=>/1500\s+2400/.test(row) && /300\s+300/.test(row)));
   console.log('Verified all 800 PDF pages at 300 PPI');
   socket.close();

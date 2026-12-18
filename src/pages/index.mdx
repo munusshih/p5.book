@@ -90,14 +90,14 @@ With `compactPages: true`, the viewer keeps lossless page images and can release
 
 ### book.setDPI( dpi )
 
-Set print resolution. The canvas pixel density and height are adjusted automatically so that both axes hit exactly `dpi` pixels per inch. Call in `setup()` before `addPage()`. Prefer this over calling `pixelDensity()` directly.
+For automatic 2D canvases, p5.book starts at 300 DPI and treats that as the minimum. Use `book.setDPI()` in `setup()` before drawing to request a higher resolution. Bleed follows the canvas density. Existing low-resolution images retain their original detail.
 
 ```js
-book.setDPI(300); // print quality
-book.setDPI(150); // lighter file size
+const book = createBook(5, 8, 100);
+book.setDPI(600); // higher resolution
 ```
 
-**Note:** if `setBleed()` was already called, `setDPI()` rebuilds the bleed graphics buffer at the correct density automatically.
+For a lighter draft, pass `{ printDPI: 150 }` to `createBook()`. Pass `{ printDPI: false }` to manage density yourself. Custom canvases with `autoCanvas: false` also keep their own density.
 
 ---
 
@@ -509,7 +509,9 @@ Files are named `<basename>-0001.png`, `-0002.png`, … downloaded one by one wi
 
 ### Browse while pages render
 
-For a known page count, pass `progressive: true` to open the grid during setup. This also turns on compact page storage. Set the page size, bleed and spread options together before the first draw.
+Starting at 32 pages, books with a known page count open automatically while pages render. You can flip through finished pages or switch to the grid. The viewer starts after the sketch calls `createBook()`. Work the sketch does before that call still takes time.
+
+Pass `progressive: true` for an early grid at any length or `progressive: false` to wait until the end. Requesting the full progress overlay with `progressBar: true` also waits unless you enable progressive mode explicitly. Progressive mode turns on compact page storage. Set the page size, bleed and spread options together before the first draw.
 
 ```js
 let book;
@@ -533,9 +535,19 @@ Progressive books with a known page count keep drawing and encoding pages when y
 
 Use one page per draw. Base print layouts on `book.page` or `book.progress` because hidden redraws can run at a different speed from visible animation frames. Sketch code still runs on the main thread, so long draw calls can delay interaction. Books with an unknown page count open after `finish()`.
 
+### Save a PDF with live text
+
+Choose **download** after the last page to save a PDF directly, including any configured spreads and bleed. The same export runs when you call `await book.save()`, `await book.saveAllPages()` or `await book.saveNoCover()`.
+
+On 2D canvases, p5.book separates supported text from surrounding artwork. It builds an embedded font from the shapes of the characters drawn by the browser. Text is selectable, but spacing can differ slightly and editing may require a substitute font. Only the characters used in the book are included.
+
+Text in images or graphics buffers stays rasterized. Complex scripts, clipping, filters and other effects can flatten text or entire pages. Cover wraps and saddle-stitch exports use page images. Large books can require substantial memory. Pass `{ editableText: false }` to skip text capture.
+
+To use the browser’s own font handling, choose **print** for individual pages or **print single pages** when viewing a book configured to export spreads. Choose **Save as PDF** in the print dialog and use actual size with margins, headers and footers turned off.
+
 ### book.setViewerMode( mode )
 
-Set which viewer mode opens by default after the book finishes rendering. Use `"3d"` when you want the detailed view to be the 3D book viewer.
+Set which viewer mode opens by default after the book finishes rendering. When `"3d"` is requested, progressive rendering starts in flipbook mode and switches to 3D at completion unless you’ve started browsing.
 
 ```js
 book.setViewerMode("3d"); // open directly in the 3D viewer
@@ -576,7 +588,7 @@ book.showColorPickers(false); // hide the color controls
 ## Tips
 
 - **Canvas size:** match your page ratio. For a 5×8 in page, use `createCanvas(500, 800)`. p5.book creates the canvas automatically with the correct aspect ratio.
-- **Resolution:** call `book.setDPI(300)` in `setup()` for crisp print output. This is preferred over calling `pixelDensity()` directly because it also resizes the canvas height so both axes are exactly on-spec.
+- **Resolution:** automatic 2D canvases default to 300 DPI. Use `book.setDPI()` for higher resolution.
 - **Slow frames:** add `frameRate(1)` in `setup()` if each page needs more time to render.
 - **Unknown page count:** omit `totalPages` from `createBook()` and call `book.finish()` when done — useful for text-reflow or generative books that decide at runtime.
 - **Progress (unknown count):** `book.progress` returns `1` when `totalPages` is not set; derive your own 0→1 value from an external counter if needed.

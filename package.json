@@ -47,12 +47,15 @@
     "devDependencies": {
         "@astrojs/mdx": "^4.2.3",
         "astro": "^5.5.5",
+        "d3-contour": "^4.0.3",
         "esbuild": "^0.27.3",
+        "fonteditor-core": "^2.6.3",
         "fontkit": "^2.0.4",
         "pdf-lib": "^1.17.1",
         "pdfkit": "^0.17.2",
         "playwright": "^1.64.0",
         "rehype-highlight": "^7.0.0",
+        "simplify-js": "^1.2.4",
         "svg-to-pdfkit": "^0.1.8"
     }
 }

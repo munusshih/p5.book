@@ -1,5 +1,7 @@
 import { UNITS, MM_PER_UNIT } from "./constants.js";
 import { showViewer } from "./viewer.js";
+import { downloadPDF } from "./download.js";
+import { capturePrint } from "./print.js";
 import progressStyles from "./progress.css";
 
 export class Book {
@@ -41,8 +43,6 @@ export class Book {
     // Image encoding options (suggestion #2)
     this._imageType = (opts.imageType || "jpeg").toLowerCase();
     this._jpegQuality = opts.jpegQuality ?? 0.92;
-    this._progressive = opts.progressive === true;
-    this._compactPages = opts.compactPages ?? this._progressive;
     this._thumbnails = [];
     const autoCanvas = opts.autoCanvas !== false; // suggestion #1
     this._progressBarOverlay = opts.progressBar === true; // full overlay opt-in; default = transparent corner counter
@@ -82,6 +82,8 @@ export class Book {
       totalPages = null;
     }
 
+    this._progressive = opts.progressive ?? (totalPages >= 32 && !this._progressBarOverlay);
+    this._compactPages = opts.compactPages ?? this._progressive;
     this._unit = unit;
     this._pdf = new jsPDF({
       unit,
@@ -120,7 +122,7 @@ export class Book {
     this._pageThickMM = 0.1; // mm per leaf (one sheet = two pages)
     this._3dColors = { bg: null, edge: ["#f0ece4", "#f0ece4", "#f0ece4"] };
     this._3dHideColors = false;
-    this._viewerMode = this._progressive ? "grid" : "flipbook";
+    this._viewerMode = opts.progressive === true ? "grid" : "flipbook";
     this._bleedWarnedOnce = false; // suggestion #17
     this.bleed = new Proxy(
       {},
@@ -152,11 +154,17 @@ export class Book {
     this._pagesProcessed = 0; // increments inside rAF so browser can paint each step
     this._pageQueue = Promise.resolve();
     this._addPageOverflowWarned = false;
+    // Render at print density from the outset. Enlarging a finished page
+    // during export would not recover detail lost at preview resolution.
+    this._printDPI = autoCanvas && this._p.drawingContext instanceof CanvasRenderingContext2D ? (opts.printDPI ?? 300) : 0;
+    if (this._printDPI) this.setDPI(this._printDPI);
+    this._printPages = [];
+    if (opts.editableText !== false) this._capturePrint = capturePrint(this);
     if (this._progressive && this.totalPages > 0) {
       this._startBackgroundRendering();
       // Let synchronous setup finish configuring bleed, spreads and direction.
       queueMicrotask(() => {
-        if (this._viewerMode === "grid" && !this._viewerShown) showViewer(this, true);
+        if (!this._viewerShown) showViewer(this, true);
       });
     } else if (this.totalPages != null) this._createProgressUI();
   }
@@ -339,14 +347,19 @@ export class Book {
   setDPI(dpi) {
     if (this.page > 0)
       throw new Error("[p5.book] setDPI() must be called before addPage()");
+    dpi = Math.max(this._printDPI || 0, dpi);
     this._dpi = dpi;
     const mmPU = MM_PER_UNIT[this._unit] || 25.4;
     const trimW_in = (this._trimW * mmPU) / 25.4;
     const trimH_in = (this._trimH * mmPU) / 25.4;
-    const density = (dpi * trimW_in) / this._p.width;
+    let density = (dpi * trimW_in) / this._p.width;
     // Resize canvas height so physical pixels = dpi × trimH_in (correct DPI on both axes)
     const physH = Math.round(dpi * trimH_in);
     const logH = Math.round(physH / density);
+    if (this._printDPI) density = Math.max(
+      Math.ceil(dpi * trimW_in - 1e-7) / this._p.width,
+      Math.ceil(dpi * trimH_in - 1e-7) / logH,
+    );
     this._p.pixelDensity(density);
     if (logH !== this._p.height) this._p.resizeCanvas(this._p.width, logH);
     this._rebuildSpineGraphics();
@@ -702,6 +715,7 @@ export class Book {
     // ── Capture canvas pixels SYNCHRONOUSLY before the user draws the next page ──
     const b = this._bleed;
     const mainCvs = this._p.canvas;
+    this._printPages.push(this._capturePrint?.(this.page + 1 === this.totalPages));
     const rawCanvas = document.createElement("canvas");
     const legacyGL = b > 0 && !this._extendedCanvas;
     rawCanvas.width = legacyGL ? Math.round(mainCvs.width * this.bleedWidth / this._trimW) : mainCvs.width;
@@ -1149,43 +1163,54 @@ export class Book {
   finish(filename) {
     if (filename) this._filename = filename;
     this._p.noLoop();
+    if (this.totalPages == null) this._capturePrint?.(true);
     return this._pageQueue.then(() => {
       this._stopBackgroundRendering?.();
       this._showViewer();
     });
   }
 
+  async _download(name, noCover) {
+    if (this._exporting) return;
+    this._exporting = true;
+    try {
+      await this._pageQueue;
+      const n = this._pageImages.length;
+      const skip = noCover ? (this._coverInnerPagesInCoverPDF ? 2 : 1) : 0;
+      if (n <= skip * 2) throw Error("No pages to export.");
+      if (this._exportSpread && n % 2) throw Error("Spreads need an even page count.");
+      if (!this._printPages.some(Boolean)) {
+        (noCover ? this._buildNoCoverPDF() : this._buildAllPagesPDF()).save(name);
+        return;
+      }
+      const pairs = [];
+      for (let i = skip; i < n - skip; i++) {
+        if (!this._exportSpread || i === 0 || i === n-1) pairs.push([i,null]);
+        else {
+          pairs.push(this._rtl ? [i+1,i] : [i,i+1]);
+          i++;
+        }
+      }
+      await downloadPDF(this,name,pairs);
+    } catch (error) {
+      console.error("[p5.book]", error);
+      alert("[p5.book] Download failed: " + error.message);
+    } finally {
+      this._exporting = false;
+    }
+  }
+
   /** Download the main PDF using current export settings. */
   save(filename) {
-    const name = filename || this._filename;
-    try {
-      this._buildMainPDF().save(name);
-    } catch (e) {
-      console.error("[p5.book]", e.message);
-      alert("[p5.book] save(): " + e.message);
-    }
+    return this._download(filename || this._filename, this._skipCoversInMainPDF);
   }
 
-  /** Download PDF with every page (front cover through back cover). */
   saveAllPages(filename) {
-    const name = filename || this._filename;
-    try {
-      this._buildAllPagesPDF().save(name);
-    } catch (e) {
-      console.error("[p5.book]", e.message);
-      alert("[p5.book] saveAllPages(): " + e.message);
-    }
+    return this._download(filename || this._filename, false);
   }
 
-  /** Download PDF without cover/back cover. */
   saveNoCover(filename) {
-    const name = filename || this._filename.replace(/\.pdf$/i, "-no-cover.pdf");
-    try {
-      this._buildNoCoverPDF().save(name);
-    } catch (e) {
-      console.error("[p5.book]", e.message);
-      alert("[p5.book] saveNoCover(): " + e.message);
-    }
+    return this._download(filename || this._filename.replace(/\.pdf$/i, "-no-cover.pdf"), true);
   }
 
   /** Download PDF with only front and back covers. */
