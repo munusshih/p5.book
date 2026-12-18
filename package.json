@@ -48,7 +48,11 @@
         "@astrojs/mdx": "^4.2.3",
         "astro": "^5.5.5",
         "esbuild": "^0.27.3",
+        "fontkit": "^2.0.4",
+        "pdf-lib": "^1.17.1",
+        "pdfkit": "^0.17.2",
         "playwright": "^1.64.0",
-        "rehype-highlight": "^7.0.0"
+        "rehype-highlight": "^7.0.0",
+        "svg-to-pdfkit": "^0.1.8"
     }
 }
