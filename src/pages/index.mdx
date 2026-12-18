@@ -81,9 +81,12 @@ You can also pass an **options object** as the last argument:
 
 ```js
 book = createBook(5, 8, 20, { imageType: "png" }); // lossless PNG (larger file)
+book = createBook(5, 8, 800, { compactPages: true }); // smaller grid previews, release captured canvases
 book = createBook(5, 8, 20, { jpegQuality: 0.98 }); // JPEG quality 0–1 (default 0.92)
 book = createBook(5, 8, 20, { progressBar: true }); // full-screen overlay instead of corner counter
 ```
+
+With `compactPages: true`, the viewer keeps lossless page images and can release completed canvases. Single-page grid previews use thumbnails when showing the whole sheet. Clicking one opens the full-size page. The book still draws every page before opening. Encoding images takes time, and browsers may keep decoded pixels in memory.
 
 ### book.setDPI( dpi )
 
@@ -297,43 +300,35 @@ book.setBleed(0.125); // 1/8 inch — US standard
 book.setBleed(3, "mm"); // 3 mm — European standard
 ```
 
-### book.bleed
+### Drawing past trim
 
-A `p5.Graphics` buffer sized to the full bleed area. Draw into it to fill the bleed zone in the PDF. Before `setBleed()` is called, all calls on `book.bleed` are silently ignored.
+In 2D, the canvas extends on every side. The origin stays at the top left of the finished page. `width` and `height` still describe that page. Both `background()` and `clear()` cover the entire sheet.
 
 ```js
 function draw() {
-  book.bleed.background(220); // extends into the bleed zone
-
-  fill(0);
-  text("Page " + book.pageNumber, 20, 30); // trim area only
-
+  background("orange");
+  circle(0, height / 2, 100); // crosses the left trim edge
   book.addPage();
 }
 ```
 
-### book.bleed.draw( fn )
-
-Scoped drawing into the bleed layer. `fn` receives the bleed `p5.Graphics` object as its argument — no need to prefix every call with `book.bleed.`. If `setBleed()` was not called, `bleed.draw()` is a no-op.
+Use `book.bleedX` and `book.bleedY` for the extra space in p5 coordinates. To cover the sheet with an image, use
 
 ```js
-book.bleed.draw((g) => {
-  g.background(20);
-  g.noFill();
-  g.stroke(255);
-  for (let i = 50; i < 800; i += 50) {
-    g.ellipse(g.width / 2, g.height / 2, i, i);
-  }
-});
+const x = book.bleedX;
+const y = book.bleedY;
+image(img, -x, -y, width + 2 * x, height + 2 * y);
 ```
+
+Older sketches can still draw on the optional `book.bleed` graphics buffer underneath the canvas. WebGL continues to use that buffer. Perfect-bound covers have bleed around the outside of the entire wrap, including above and below the spine. The two spine folds have no extra bleed.
 
 ### book.bleedWidth / book.bleedHeight
 
 Read-only getters — the full bleed page size (trim + bleed on both sides) in your book's unit. Useful when you need to size geometry to the exact bleed area.
 
 ```js
-// circle that just reaches each bleed edge
-circle(book.bleedWidth / 2, book.bleedHeight / 2, book.bleedWidth);
+// circle that just reaches the left and right bleed edges
+circle(width / 2, height / 2, width + 2 * book.bleedX);
 ```
 
 ### book.setCropMarks( bool )
@@ -586,14 +581,14 @@ book.showColorPickers(false); // hide the color controls
       }
 
       function draw() {
-        // bleed layer — extends to cut edge
+        // background extends past trim
         let hue = map(book.progress, 0, 1, 0, 360);
         colorMode(HSB);
-        book.bleed.background(hue, 80, 100);
+        background(hue, 80, 100);
 
-        // trim layer — main canvas
+        // draw inside trim
         colorMode(RGB);
-        clear(); // keep transparent so bleed shows through
+
 
         // circle grows across the book
         noStroke();

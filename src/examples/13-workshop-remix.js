@@ -23,16 +23,13 @@ function setup() {
 function draw() {
   let t = book.progress;
 
-  // Bleed layer: smooth hue drift across the full print area.
-  book.bleed.background(lerp(25, 310, t), 34, 96);
-
-  // Keep trim area transparent so bleed is visible.
-  clear();
+  // The background fills the entire sheet.
+  background(lerp(25, 310, t), 34, 96);
 
   if (book.isFirstPage()) {
     fill(0, 0, 10, 0.92);
     textStyle(BOLD);
-    textSize(width * 0.14);
+    textSize(width * 0.10);
     text("WORKSHOP REMIX", width / 2, height * 0.44);
     textStyle(NORMAL);
     textSize(width * 0.065);
@@ -40,7 +37,7 @@ function draw() {
   } else if (book.isLastPage()) {
     fill(0, 0, 100, 0.95);
     textStyle(BOLD);
-    textSize(width * 0.14);
+    textSize(width * 0.10);
     text("THANK YOU", width / 2, height * 0.5);
   } else if (book.isLeftPage()) {
     drawLeftPage();

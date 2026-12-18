@@ -41,6 +41,8 @@ export class Book {
     // Image encoding options (suggestion #2)
     this._imageType = (opts.imageType || "jpeg").toLowerCase();
     this._jpegQuality = opts.jpegQuality ?? 0.92;
+    this._compactPages = opts.compactPages === true;
+    this._thumbnails = [];
     const autoCanvas = opts.autoCanvas !== false; // suggestion #1
     this._progressBarOverlay = opts.progressBar === true; // full overlay opt-in; default = transparent corner counter
 
@@ -271,27 +273,7 @@ export class Book {
     this._p.pixelDensity(density);
     if (logH !== this._p.height) this._p.resizeCanvas(this._p.width, logH);
     this._rebuildSpineGraphics();
-    // Rebuild bleed gfx at correct density if setBleed() was called first
-    if (this._bleedGfx) {
-      this._bleedGfx.remove();
-      const gfx = this._p.createGraphics(this._p.width, this._p.height);
-      gfx.pixelDensity(density);
-      this._bleedGfx = gfx;
-      this.bleed = new Proxy(gfx, {
-        get: (target, prop) => {
-          if (prop === "draw") return (fn) => fn(target);
-          const val = target[prop];
-          return typeof val === "function" ? val.bind(target) : val;
-        },
-      });
-      const mainCvs = this._p.canvas;
-      this._offCanvas.width = Math.round(
-        (mainCvs.width * this.bleedWidth) / this._trimW,
-      );
-      this._offCanvas.height = Math.round(
-        (mainCvs.height * this.bleedHeight) / this._trimH,
-      );
-    }
+    if (this._bleed) this._configureBleed();
   }
 
   /** Set the 3D viewer background color.
@@ -449,32 +431,86 @@ export class Book {
   setBleed(amount, unit) {
     if (this.page > 0)
       throw new Error("[p5.book] setBleed() must be called before addPage()");
+    if (!Number.isFinite(amount) || amount < 0)
+      throw new Error("[p5.book] Bleed must be a non-negative number.");
     const srcUnit = unit || this._unit;
     const amountMM = amount * (MM_PER_UNIT[srcUnit] || 25.4);
     this._bleed = amountMM / (MM_PER_UNIT[this._unit] || 25.4);
     this._printMarks = true;
     this._rebuildPDF();
 
-    const gfx = this._p.createGraphics(this._p.width, this._p.height);
-    gfx.pixelDensity(this._p.pixelDensity());
-    this._bleedGfx = gfx;
-    this.bleed = new Proxy(gfx, {
-      get: (target, prop) => {
-        if (prop === "draw") return (fn) => fn(target);
-        const val = target[prop];
-        return typeof val === "function" ? val.bind(target) : val;
+    this._configureBleed();
+  }
+
+  get bleedX() { return this._p.width * this._bleed / this._trimW; }
+  get bleedY() { return this._p.height * this._bleed / this._trimH; }
+
+  _configureBleed() {
+    const p = this._p, renderer = p._renderer, ctx = p.drawingContext;
+    this._bleedGfx?.remove();
+    this._bleedGfx = null;
+    // Older sketches can still request a separate underlay. WebGL keeps
+    // the old compositor because its origin and projection differ from 2D.
+    Object.defineProperty(this, "bleed", {
+      configurable: true,
+      get: () => {
+        if (!this._bleedGfx) {
+          const gfx = p.createGraphics(p.width, p.height);
+          gfx.pixelDensity(p.pixelDensity());
+          gfx.draw = fn => fn(gfx);
+          this._bleedGfx = gfx;
+        }
+        return this._bleedGfx;
       },
     });
+    if (!ctx.setTransform) {
+      if (this._bleed) void this.bleed;
+      return;
+    }
 
-    const mainCvs = this._p.canvas;
-    this._offCanvas = document.createElement("canvas");
-    this._offCanvas.width = Math.round(
-      (mainCvs.width * this.bleedWidth) / this._trimW,
-    );
-    this._offCanvas.height = Math.round(
-      (mainCvs.height * this.bleedHeight) / this._trimH,
-    );
-    this._offCtx = this._offCanvas.getContext("2d");
+    // Keep p5's logical dimensions at trim size. Only the backing bitmap
+    // grows. p5 resets the matrix before every frame and inside clear().
+    this._extendedCanvas = true;
+    const density = p.pixelDensity();
+    this._trimPixelsW = Math.floor(p.width * density);
+    this._trimPixelsH = Math.floor(p.height * density);
+    const canvas = p.canvas;
+    const state = {};
+    for (const key in ctx) {
+      if (typeof ctx[key] === "string" || typeof ctx[key] === "number" ||
+          typeof ctx[key] === "boolean") state[key] = ctx[key];
+    }
+    const dash = ctx.getLineDash();
+    canvas.width = Math.round((p.width + 2 * this.bleedX) * density);
+    canvas.height = Math.round((p.height + 2 * this.bleedY) * density);
+    canvas.style.width = canvas.width / density + "px";
+    canvas.style.height = canvas.height / density + "px";
+    for (const key in state) {
+      try { ctx[key] = state[key]; } catch { /* read-only context property */ }
+    }
+    ctx.setLineDash(dash);
+    if (!this._bleedReset) {
+      const reset = renderer.resetMatrix.bind(renderer);
+      let fullPage = false;
+      this._bleedReset = renderer.resetMatrix = () => {
+        const result = reset();
+        if (fullPage) {
+          ctx.setTransform(canvas.width / p.width, 0, 0, canvas.height / p.height, 0, 0);
+        } else {
+          ctx.translate(this.bleedX, this.bleedY);
+        }
+        return result;
+      };
+      for (const method of ["background", "clear"]) {
+        const original = renderer[method].bind(renderer);
+        renderer[method] = (...args) => {
+          fullPage = true;
+          try { return original(...args); }
+          finally { fullPage = false; }
+        };
+      }
+    }
+    renderer.resetMatrix();
   }
 
   /** Show or hide crop marks. setBleed() enables them automatically. */
@@ -589,49 +625,17 @@ export class Book {
     // ── Capture canvas pixels SYNCHRONOUSLY before the user draws the next page ──
     const b = this._bleed;
     const mainCvs = this._p.canvas;
-    let rawCanvas;
-
-    if (b > 0) {
-      const neededW = Math.round(
-        (mainCvs.width * this.bleedWidth) / this._trimW,
-      );
-      const neededH = Math.round(
-        (mainCvs.height * this.bleedHeight) / this._trimH,
-      );
-      if (
-        this._offCanvas.width !== neededW ||
-        this._offCanvas.height !== neededH
-      ) {
-        this._offCanvas.width = neededW;
-        this._offCanvas.height = neededH;
-      }
-      const offX = Math.round(mainCvs.width * (b / this._trimW));
-      const offY = Math.round(mainCvs.height * (b / this._trimH));
-      this._offCtx.clearRect(
-        0,
-        0,
-        this._offCanvas.width,
-        this._offCanvas.height,
-      );
-      this._offCtx.drawImage(
-        this.bleed.canvas,
-        0,
-        0,
-        this._offCanvas.width,
-        this._offCanvas.height,
-      );
-      this._offCtx.drawImage(mainCvs, offX, offY);
-      rawCanvas = document.createElement("canvas");
-      rawCanvas.width = this._offCanvas.width;
-      rawCanvas.height = this._offCanvas.height;
-      rawCanvas.getContext("2d").drawImage(this._offCanvas, 0, 0);
-      this.bleed.clear();
-    } else {
-      rawCanvas = document.createElement("canvas");
-      rawCanvas.width = mainCvs.width;
-      rawCanvas.height = mainCvs.height;
-      rawCanvas.getContext("2d").drawImage(mainCvs, 0, 0);
+    const rawCanvas = document.createElement("canvas");
+    const legacyGL = b > 0 && !this._extendedCanvas;
+    rawCanvas.width = legacyGL ? Math.round(mainCvs.width * this.bleedWidth / this._trimW) : mainCvs.width;
+    rawCanvas.height = legacyGL ? Math.round(mainCvs.height * this.bleedHeight / this._trimH) : mainCvs.height;
+    const context = rawCanvas.getContext("2d");
+    if (this._bleedGfx) {
+      context.drawImage(this._bleedGfx.canvas, 0, 0, rawCanvas.width, rawCanvas.height);
+      this._bleedGfx.clear();
     }
+    context.drawImage(mainCvs, Math.round((rawCanvas.width - mainCvs.width) / 2),
+      Math.round((rawCanvas.height - mainCvs.height) / 2));
 
     const pageIndex = this._page;
     this._page++;
@@ -658,6 +662,25 @@ export class Book {
         const pdfFmt = this._imageType === "png" ? "PNG" : "JPEG";
         const pageImg = rawCanvas.toDataURL(fmt, this._jpegQuality);
         this._pageImages.push(pageImg);
+        if (this._compactPages) {
+          const thumb = document.createElement("canvas");
+          const scale = Math.min(1, 360 / Math.max(rawCanvas.width, rawCanvas.height));
+          thumb.width = Math.max(1, Math.round(rawCanvas.width * scale));
+          thumb.height = Math.max(1, Math.round(rawCanvas.height * scale));
+          thumb.getContext("2d").drawImage(rawCanvas, 0, 0, thumb.width, thumb.height);
+          this._thumbnails[pageIndex] = thumb.toDataURL("image/png");
+          // Keep a lossless source for later composition. An image can be
+          // evicted from the browser's decoded cache and decoded on demand.
+          const image = new Image();
+          image.onload = () => {
+            image.onload = null;
+            if (this._rawCanvases[pageIndex] === rawCanvas) {
+              this._rawCanvases[pageIndex] = image;
+              rawCanvas.width = rawCanvas.height = 0;
+            }
+          };
+          image.src = fmt === "image/png" ? pageImg : rawCanvas.toDataURL("image/png");
+        }
         this._pdf.addImage(
           pageImg,
           pdfFmt,
@@ -717,8 +740,8 @@ export class Book {
   // Composite two raw page canvases side-by-side; removes the inner bleed gutter.
   _makeSpreadCanvas(leftCvs, rightCvs) {
     const b = this._bleed;
-    const mainW = this._p.canvas.width;
-    const mainH = this._p.canvas.height;
+    const mainW = this._trimPixelsW ?? this._p.canvas.width;
+    const mainH = this._trimPixelsH ?? this._p.canvas.height;
     const spread = document.createElement("canvas");
 
     if (b > 0) {
@@ -791,7 +814,7 @@ export class Book {
       const _pdfFmt = this._imageType === "png" ? "PNG" : "JPEG";
       if (isSolo) {
         pdf.addImage(
-          this._rawCanvases[li].toDataURL(_fmt, this._jpegQuality),
+          this._pageImages[li],
           _pdfFmt,
           0,
           0,
@@ -857,7 +880,7 @@ export class Book {
     indices.forEach((idx, i) => {
       if (i > 0) pdf.addPage([pageW, pageH], orientation);
       pdf.addImage(
-        this._rawCanvases[idx].toDataURL(_fmt, this._jpegQuality),
+        this._pageImages[idx],
         _pdfFmt,
         0,
         0,
@@ -975,8 +998,8 @@ export class Book {
   // trimPxW/trimPxH default to single-page trim dimensions.
   _makeTrimCanvas(rawCvs, trimPxW, trimPxH) {
     if (this._bleed <= 0) return rawCvs;
-    const mainW = this._p.canvas.width;
-    const mainH = this._p.canvas.height;
+    const mainW = this._trimPixelsW ?? this._p.canvas.width;
+    const mainH = this._trimPixelsH ?? this._p.canvas.height;
     const bpx = Math.round((mainW * this._bleed) / this._trimW);
     const bpy = Math.round((mainH * this._bleed) / this._trimH);
     const w = trimPxW || mainW;
@@ -994,8 +1017,8 @@ export class Book {
   // showBleed: if true use full bleed canvas; if false crop to trim area.
   _buildViewItems(showBleed = true) {
     const n = this._rawCanvases.length;
-    const mainW = this._p.canvas.width;
-    const mainH = this._p.canvas.height;
+    const mainW = this._trimPixelsW ?? this._p.canvas.width;
+    const mainH = this._trimPixelsH ?? this._p.canvas.height;
     const isValidSpread = this._viewSpread && n >= 2 && (n - 2) % 2 === 0;
     const _fmt = this._imageType === "png" ? "image/png" : "image/jpeg";
     const toSrc = (cvs) => cvs.toDataURL(_fmt, this._jpegQuality);
@@ -1004,14 +1027,15 @@ export class Book {
 
     if (!isValidSpread) {
       return this._rawCanvases.map((rc, i) => ({
-        src: showBleed ? this._pageImages[i] : toSrc(mayTrim(rc)),
+        src: showBleed || !this._bleed ? this._pageImages[i] : toSrc(mayTrim(rc)),
+        thumbnail: showBleed || !this._bleed ? this._thumbnails[i] : undefined,
         label: String(i + 1),
       }));
     }
 
     const items = [];
     items.push({
-      src: showBleed
+      src: showBleed || !this._bleed
         ? this._pageImages[0]
         : toSrc(mayTrim(this._rawCanvases[0])),
       label: "cover",
@@ -1028,7 +1052,7 @@ export class Book {
       });
     }
     items.push({
-      src: showBleed
+      src: showBleed || !this._bleed
         ? this._pageImages[n - 1]
         : toSrc(mayTrim(this._rawCanvases[n - 1])),
       label: "back cover",
@@ -1045,7 +1069,7 @@ export class Book {
   finish(filename) {
     if (filename) this._filename = filename;
     this._p.noLoop();
-    this._showViewer();
+    return this._pageQueue.then(() => this._showViewer());
   }
 
   /** Download the main PDF using current export settings. */
@@ -1120,13 +1144,14 @@ export class Book {
     );
 
     const makeTriptychCanvas = (leftCvs, rightCvs, side = "outer") => {
+      const panel = pageW - Math.round(pageW * this._bleed / this.bleedWidth);
       const compound = document.createElement("canvas");
-      compound.width = pageW * 2 + spineWpx;
+      compound.width = panel * 2 + spineWpx;
       compound.height = pageH;
       const ctx = compound.getContext("2d");
 
       // Left panel
-      ctx.drawImage(leftCvs, 0, 0);
+      ctx.drawImage(leftCvs, 0, 0, panel, pageH, 0, 0, panel, pageH);
 
       // Spine panel: outer side uses custom spine art; inner side uses configurable fill color.
       if (side === "outer" && this._spineGfx) {
@@ -1136,23 +1161,23 @@ export class Book {
           0,
           this._spineGfx.canvas.width,
           this._spineGfx.canvas.height,
-          pageW,
+          panel,
           0,
           spineWpx,
           pageH,
         );
       } else {
         ctx.fillStyle = side === "inner" ? this._innerSpineColor : "#1a1a1a";
-        ctx.fillRect(pageW, 0, spineWpx, pageH);
+        ctx.fillRect(panel, 0, spineWpx, pageH);
       }
 
       // Right panel
-      ctx.drawImage(rightCvs, pageW + spineWpx, 0);
+      ctx.drawImage(rightCvs, pageW - panel, 0, panel, pageH, panel + spineWpx, 0, panel, pageH);
       return compound;
     };
 
     const b = this._bleed;
-    const totalW = 2 * this.bleedWidth + spineU;
+    const totalW = 2 * (this._trimW + b) + spineU;
     const totalH = this.bleedHeight;
     const pdf = new jsPDF({
       unit: this._unit,
@@ -1183,8 +1208,8 @@ export class Book {
       // Front-cover trim edges
       const fx1 = totalW - b;
       // Spine fold positions
-      const sf0 = this.bleedWidth;
-      const sf1 = this.bleedWidth + spineU;
+      const sf0 = b + this._trimW;
+      const sf1 = sf0 + spineU;
 
       const lines = [
         // Back cover outer-left corners (TL + BL)
@@ -1239,8 +1264,8 @@ export class Book {
           ph = totalH;
         const bx0 = b;
         const fx1 = totalW - b;
-        const sf0 = this.bleedWidth;
-        const sf1 = this.bleedWidth + spineU;
+        const sf0 = b + this._trimW;
+        const sf1 = sf0 + spineU;
         const lines = [
           [0, y0, bx0 - gap, y0],
           [bx0, 0, bx0, y0 - gap],
@@ -1304,6 +1329,14 @@ export class Book {
     }
   }
 
+  _copyPageImage(source) {
+    const canvas = document.createElement("canvas");
+    canvas.width = source.width;
+    canvas.height = source.height;
+    canvas.getContext("2d").drawImage(source, 0, 0);
+    return canvas;
+  }
+
   /** Download every captured page as an individual image file.
    *  @param {"png"|"jpeg"} format  Image format (default: "png")
    *  Files are named  <basename>-0001.png, -0002.png, …
@@ -1320,7 +1353,10 @@ export class Book {
     const base = this._filename.replace(/\.pdf$/i, "");
     for (let i = 0; i < this._rawCanvases.length; i++) {
       const a = document.createElement("a");
-      a.href = this._rawCanvases[i].toDataURL(mime, q);
+      const source = this._rawCanvases[i];
+      if (source instanceof HTMLImageElement) {
+        a.href = isJpeg ? this._copyPageImage(source).toDataURL(mime, q) : source.src;
+      } else a.href = source.toDataURL(mime, q);
       a.download = `${base}-${String(i + 1).padStart(4, "0")}.${ext}`;
       document.body.appendChild(a);
       a.click();

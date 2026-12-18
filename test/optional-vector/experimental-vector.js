@@ -248,6 +248,19 @@
       // default `meet` would introduce letterboxing when pixel rounding changes
       // the canvas aspect ratio slightly.
       svg.setAttribute("preserveAspectRatio", "none");
+      const book = p._optionalVectorBook;
+      if (book?._extendedCanvas && p === book._p) {
+        // Canvas text and raster regions already include the device offset.
+        // Native p5 paths only record explicit sketch transforms.
+        for (const child of svg.children) {
+          if (child.hasAttribute("data-export-background") && child.getAttribute("data-export-background") === "true") {
+            child.setAttribute("width", width);
+            child.setAttribute("height", height);
+          } else if (child.matches("g,path,rect,circle,ellipse,line,polyline,polygon")) {
+            child.setAttribute("transform", `translate(${book.bleedX} ${book.bleedY}) ${child.getAttribute("transform") || ""}`);
+          }
+        }
+      }
       return { svg: new XMLSerializer().serializeToString(svg), flags: [...flags], regions, tiles, textPaintCharacters };
     };
     finish.beginFrame = () => {
@@ -321,6 +334,14 @@
         book._finishVectorPage ||= recordPage(book._p);
         if (book._bleedGfx) book._finishBleedPage ||= recordPage(book._bleedGfx, book._p);
       };
+      // Install the canvas extension before p5 snapshots renderer methods.
+      const setBleed = book.setBleed.bind(book);
+      book.setBleed = (...args) => {
+        book._finishVectorPage?.();
+        book._finishVectorPage = null;
+        try { return setBleed(...args); }
+        finally { book._startVectorPage(); }
+      };
       book.exportReport = () => structuredClone(book._vectorReport);
       const capture = book.addPage.bind(book);
       book.addPage = function ({ exportMode = defaultMode } = {}) {
@@ -335,10 +356,10 @@
         // even when its SVG bounds are mathematically identical. Transparent
         // padding changes no content and avoids those per-region shifts.
         const p = book._p, density = p.pixelDensity();
-        const fullWidth = Math.round(p.canvas.width * book.bleedWidth / book._trimW);
-        const fullHeight = Math.round(p.canvas.height * book.bleedHeight / book._trimH);
-        const offsetX = Math.round(p.canvas.width * book._bleed / book._trimW);
-        const offsetY = Math.round(p.canvas.height * book._bleed / book._trimH);
+        const fullWidth = book._extendedCanvas ? p.canvas.width : Math.round(p.canvas.width * book.bleedWidth / book._trimW);
+        const fullHeight = book._extendedCanvas ? p.canvas.height : Math.round(p.canvas.height * book.bleedHeight / book._trimH);
+        const offsetX = book._extendedCanvas ? 0 : Math.round(p.canvas.width * book._bleed / book._trimW);
+        const offsetY = book._extendedCanvas ? 0 : Math.round(p.canvas.height * book._bleed / book._trimH);
         const alignRegions = (layer, isBleed) => {
           if (!layer?.svg || !layer.tiles?.length) return;
           const svg = new DOMParser().parseFromString(layer.svg, "image/svg+xml").documentElement;
@@ -361,8 +382,8 @@
         if (bleed && recorded.svg) {
           const p = book._p, density = p.pixelDensity();
           const root = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-          const width = Math.round(p.canvas.width * book.bleedWidth / book._trimW) / density;
-          const height = Math.round(p.canvas.height * book.bleedHeight / book._trimH) / density;
+          const width = fullWidth / density;
+          const height = fullHeight / density;
           for (const [name, value] of Object.entries({ width, height, viewBox: `0 0 ${width} ${height}`, preserveAspectRatio: "none" })) root.setAttribute(name, value);
           const layer = (markup, x, y, w, h) => {
             const svg = new DOMParser().parseFromString(markup, "image/svg+xml").documentElement;
@@ -370,7 +391,7 @@
             root.appendChild(svg);
           };
           layer(bleed.svg, 0, 0, width, height);
-          layer(recorded.svg, Math.round(p.canvas.width * book._bleed / book._trimW) / density, Math.round(p.canvas.height * book._bleed / book._trimH) / density, p.canvas.width / density, p.canvas.height / density);
+          layer(recorded.svg, offsetX / density, offsetY / density, p.canvas.width / density, p.canvas.height / density);
           recorded.svg = new XMLSerializer().serializeToString(root);
           recorded.flags.push(...bleed.flags);
           recorded.regions.push(...bleed.regions);

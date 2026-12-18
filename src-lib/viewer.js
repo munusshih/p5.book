@@ -110,7 +110,7 @@ export function showViewer(book) {
     stage.innerHTML = `<div class="p5book-grid">${viewItems
       .map(
         (item, i) => `<div class="p5book-grid-item" data-i="${i}">
-        <img src="${item.src}" /><span>${item.label}</span>
+        <img loading="lazy" decoding="async" src="${item.thumbnail || item.src}" /><span>${item.label}</span>
       </div>`,
       )
       .join("")}</div>`;

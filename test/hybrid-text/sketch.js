@@ -1,3 +1,5 @@
+// title: Hybrid PDF experiment
+// description: Selectable OpenType text over photos, shadows and curves at 300 DPI.
 // Real OTF text remains separate above images, shadows, and dense geometry.
 let book, font, photograph;
 async function setup() {
