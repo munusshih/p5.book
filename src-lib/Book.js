@@ -123,6 +123,8 @@ export class Book {
     this._3dColors = { bg: null, edge: ["#f0ece4", "#f0ece4", "#f0ece4"] };
     this._3dHideColors = false;
     this._viewerMode = opts.progressive === true ? "grid" : "flipbook";
+    this._flipAnimation = false;
+    this._flipDuration = 600;
     this._bleedWarnedOnce = false; // suggestion #17
     this.bleed = new Proxy(
       {},
@@ -402,6 +404,16 @@ export class Book {
         `[p5.book] Invalid viewer mode "${mode}". Use "flipbook", "grid", or "3d".`,
       );
     }
+  }
+
+  /** Set the initial flipbook animation preference in setup(). */
+  setFlipAnimation(enabled = true) {
+    this._flipAnimation = !!enabled;
+  }
+
+  /** Set the duration of an automatic page turn in milliseconds. */
+  setFlipDuration(ms) {
+    if (Number.isFinite(ms) && ms > 0) this._flipDuration = ms;
   }
 
   /** Override the computed spine width with an explicit value.

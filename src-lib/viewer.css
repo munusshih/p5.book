@@ -104,6 +104,33 @@
     display: block;
 }
 
+.p5book-flip-enabled .p5book-flipbook img {
+    cursor: grab;
+    touch-action: pan-y pinch-zoom;
+    -webkit-user-drag: none;
+    user-select: none;
+}
+
+.p5book-turning .p5book-flipbook img {
+    opacity: 0;
+    cursor: grabbing;
+}
+
+.p5book-turning .p5book-spread::after {
+    visibility: hidden;
+}
+
+.p5book-viewer .p5book-turn {
+    position: fixed;
+    pointer-events: none;
+    z-index: 1;
+    display: block;
+}
+
+@media print {
+    .p5book-viewer .p5book-turn { display: none; }
+}
+
 .p5book-flipbook-nav {
     display: flex;
     align-items: center;
@@ -359,6 +386,10 @@
         --p5book-toolbar-pad: 8px 12px;
         --p5book-gap: 6px;
         --p5book-thumb-h: 120px;
+    }
+
+    .p5book-flipbook {
+        padding-inline: 12px;
     }
 
     .p5book-flipbook img {

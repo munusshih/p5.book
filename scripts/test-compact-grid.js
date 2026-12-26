@@ -22,7 +22,7 @@ try {
       };
     });
   });
-  await page.waitForFunction(() => document.querySelectorAll(".p5book-grid-item").length === 800 &&
+  await page.waitForFunction(() => document.querySelectorAll(".p5book-grid-item img").length === 800 &&
     book._rawCanvases.every(source => source instanceof HTMLImageElement), null, {timeout: 90000});
   const result = await page.evaluate(async () => {
     const img = document.querySelector(".p5book-grid-item img");
