@@ -6,18 +6,23 @@ let bookFont;
 let letterGroups = [];
 let easingFunction;
 
+// Includes both covers. Try 10 for a quick preview.
 const TOTAL_PAGES = 100;
+// The original has 98 interior pages. With fewer frames, use fewer turns
+// so the letters don't jump as far between pages.
+const MOTION_SCALE = Math.min(1, (TOTAL_PAGES - 2) / 98);
 const PAGE_THICKNESS_MM = 0.12;
 
 const config = {
-  myColor: "#9C4BFF",
+  myColor: "#9C4BFF", // Cover and main letters
   animationCurve: "easeInOutCubic",
   lineLength: 1,
   childDistance: 100,
-  parentFontSize: 160,
-  childFontSize: 80,
+  parentFontSize: 160, // Size of the main letters
+  childFontSize: 80, // Size of the orbiting letters
   scaling: 1.5,
   textBackground: "withBackground",
+  keepTrails: true, // Try false to see just one frame on each page.
 };
 
 function easeInOutCubic(t) {
@@ -83,7 +88,7 @@ class LetterGroup {
     this.noiseOffsets = [random(1000), random(1000)];
   }
 
-  update(progress) {
+  update(progress, motion) {
     const eased = easingFunction(progress);
 
     this.currentPos = p5.Vector.lerp(
@@ -95,14 +100,14 @@ class LetterGroup {
     for (let i = 0; i < 3; i++) {
       this.currentRotation[i] =
         this.baseRotation[i] +
-        progress * TWO_PI * 1.5 * this.rotationMatrix[i];
+        motion * TWO_PI * 1.5 * this.rotationMatrix[i];
     }
 
-    this.child1Rotation = progress * TWO_PI * 2;
-    this.child2Rotation = progress * TWO_PI * 2;
+    this.child1Rotation = motion * TWO_PI * 2;
+    this.child2Rotation = motion * TWO_PI * 2;
   }
 
-  display(progress) {
+  display(motion) {
     push();
     rotateX(this.currentRotation[0]);
     rotateY(this.currentRotation[1]);
@@ -113,14 +118,14 @@ class LetterGroup {
       this.letters[0],
       this.letters[1],
       this.letters[2],
-      progress,
+      motion,
     );
     pop();
   }
 
-  generateText(parent, child1, child2, progress) {
-    const unit = 120 + sin(progress * TWO_PI * 2) * 80;
-    const t = progress * 4;
+  generateText(parent, child1, child2, motion) {
+    const unit = 120 + sin(motion * TWO_PI * 2) * 80;
+    const t = motion * 4;
     const parentPos = createVector(0, 0, unit);
     const child1Pos = createVector(
       -config.childDistance / 2 +
@@ -204,6 +209,7 @@ function drawLetter(letter, color) {
 
 async function setup() {
   createCanvas(600, 600, WEBGL);
+  // The first two numbers set the width and height in inches.
   book = createBook(6, 6, TOTAL_PAGES, { autoCanvas: false });
   book.setDPI(120);
   book.setViewerMode("3d");
@@ -225,6 +231,7 @@ async function setup() {
     [-125, 100, 0],
     [125, 100, 0],
   ];
+  // Edit the letters in each group here. The numbers control rotation.
   const groups = [
     [["O", "A", "S"], [1, 1, 0]],
     [["P", "S", "E"], [1, 0, 1]],
@@ -274,10 +281,11 @@ function drawCover() {
   textAlign(CENTER, CENTER);
   textSize(86);
   textLeading(78);
+  // Edit the cover title here. Use \n to start a new line.
   text("OPEN\nASSEMBLY", 0, -35);
   textSize(18);
   textLeading(24);
-  text("A 100-PAGE\nCOMPUTATIONAL BOOK", 0, 220);
+  text(`A ${TOTAL_PAGES}-PAGE\nCOMPUTATIONAL BOOK`, 0, 220);
 }
 
 function drawBackCover() {
@@ -294,15 +302,16 @@ function drawBackCover() {
 }
 
 function drawInterior() {
-  // Clear once, then let every new page build on the pages before it.
-  if (book.pageNumber === 2) {
+  if (book.pageNumber === 2 || !config.keepTrails) {
     background(0);
   }
 
-  const progress = book.progress;
+  // The letters still travel all the way to the center, even in a short book.
+  const progress = (book.page - 1) / max(1, book.totalPages - 3);
+  const motion = progress * MOTION_SCALE;
 
   for (const group of letterGroups) {
-    group.update(progress);
-    group.display(progress);
+    group.update(progress, motion);
+    group.display(motion);
   }
 }
