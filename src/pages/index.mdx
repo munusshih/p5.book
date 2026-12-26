@@ -263,7 +263,7 @@ book.innerSpine = "#f5f0e8"; // custom color
 
 ### book.setPageThickness( thickness, [unit] )
 
-Set the thickness of one leaf (a two-sided sheet of paper) for the spine width calculation. Defaults to `0.1 mm` (standard uncoated stock). Affects both the 3D viewer and the cover PDF.
+Set the thickness of one leaf (a two-sided sheet of paper) for the spine width calculation. The default thickness is `0.1 mm`. If you omit the unit, `setPageThickness()` always uses millimeters, even when `createBook()` uses inches. This affects both the 3D viewer and the cover PDF.
 
 ```js
 book.setPageThickness(0.1); // 0.1 mm per leaf (default)
