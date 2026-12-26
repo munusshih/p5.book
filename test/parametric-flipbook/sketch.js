@@ -5,6 +5,10 @@ let book;
 // Change the font and cover text here. Use \n for a line break.
 const FONT_FAMILY = "Helvetica Neue, Helvetica, Arial, sans-serif";
 const BOOK_TITLE = "This Is a Computational Flipbook Generated with p5.book.\n\nThe Parametric Curves Are Rendered Page-by-Page from a Single Equation in p5.js";
+// The covers wrap and scale down if the text needs more room.
+const COVER_SIZE = 50;
+const BYLINE = "Created by\nMunus Shih";
+
 // Width, height and bleed use BOOK_UNIT below.
 const BOOK_WIDTH = 85;
 const BOOK_HEIGHT = 148;
@@ -22,8 +26,8 @@ function setup() {
   book.setBleed(BOOK_BLEED, BOOK_UNIT);
   book.setDPI(BOOK_DPI);
   book.setSpread(true);
-  book.set3DEdgeColor(["#000", "#000", "#000"]);
-  book.setViewerMode("3d")
+  book.set3DEdgeColor(["#000000", "#000000", "#000000"]);
+  book.setViewerMode("3d");
 
   textAlign(LEFT, TOP);
   drawSpine(); // The spine is identical for every page.
@@ -34,7 +38,6 @@ function draw() {
   textFont(FONT_FAMILY);
   textStyle(BOLD);
   fill("white"); // Cover text and page numbers
-  textSize(50);
   noStroke();
 
   if (book.page === 0) {
@@ -83,33 +86,48 @@ function drawSpine() {
   });
 }
 
+// Measure with the same wrap width we use to draw. Keep line spacing
+// proportional as we shrink the type, including for a single long word.
+function fitText(message, x, y, w, h, preferredSize, bottom = false) {
+  let smallest = 1;
+  let largest = floor(min(preferredSize, h));
+  let size = largest;
+  let bestSize = 0;
+  let top = y;
+  while (smallest <= largest) {
+    textSize(size);
+    textLeading(size * 1.1);
+    const bounds = textBounds(message, 0, 0, w);
+    const usedHeight = bounds.y + bounds.h;
+    if (bounds.x + bounds.w <= w && usedHeight <= h) {
+      bestSize = size;
+      if (bottom) top = y + h - usedHeight;
+      smallest = size + 1;
+    } else {
+      largest = size - 1;
+    }
+    // Try halfway between the remaining sizes, even for very large type.
+    size = floor((smallest + largest) / 2);
+  }
+  if (!bestSize) return;
+  textSize(bestSize);
+  textLeading(bestSize * 1.1);
+  text(message, x, top, w);
+}
+
 function drawCoverPage() {
-  push();
-  textSize(50); // Cover font size
-  textLeading(50); // Distance between lines of text
-  text(
-    BOOK_TITLE.toUpperCase(),
-    20,
-    20,
-    width - 60,
-  );
-  text("Created by\nMunus Shih", 20, height - 120, width - 40);
-  pop();
+  const margin = min(20, height / 12);
+  const bylineHeight = min(height / 4, COVER_SIZE * 2.2);
+  const bylineTop = height - margin - bylineHeight;
+  const w = width - 2 * margin;
+  fitText(BOOK_TITLE.toUpperCase(), margin, margin, w, bylineTop - 2 * margin, COVER_SIZE);
+  fitText(BYLINE, margin, bylineTop, w, bylineHeight, COVER_SIZE, true);
 }
 
 function drawBackPage() {
   const ts = new Date().toISOString().replace("T", " ").replace("Z", " UTC");
-  push();
-  textSize(50);
-  textLeading(50);
-  text(
-    "Printed by 墨跡設計印刷 Moji Design in Hsinchu, Taiwan\n\nThe Book Was Created at\n".toUpperCase() +
-      ts.toUpperCase(),
-    20,
-    20,
-    width - 40,
-  );
-  pop();
+  const message = "Printed by 墨跡設計印刷 Moji Design in Hsinchu, Taiwan\n\nThe Book Was Created at\n" + ts;
+  fitText(message.toUpperCase(), 20, 20, width - 40, height - 40, COVER_SIZE);
 }
 
 function drawBlankPage() {
@@ -121,8 +139,7 @@ function drawBlankPage() {
 
   background(0);
   fill("white");
-  textSize(16);
-  text(
+  fitText(
     [
       "x = A * sin(a * theta + delta)",
       "y = B * cos(b * theta + delta)",
@@ -139,6 +156,8 @@ function drawBlankPage() {
     20,
     20,
     width - 40,
+    height - 40,
+    16,
   );
 }
 
@@ -149,7 +168,7 @@ function drawContentPage() {
   const progress = contentIndex / max(1, totalContentPages - 1);
   const params = getShapeParams(progress);
 
-  text("Page " + (contentIndex + 1), 20, 20, width - 40);
+  fitText("Page " + (contentIndex + 1), 20, 20, width - 40, height / 4, 50);
 
   noFill();
   stroke(255); // Curve color

@@ -3,6 +3,7 @@
 
 let book;
 let bookFont;
+let backdrop;
 let letterGroups = [];
 let easingFunction;
 
@@ -13,7 +14,11 @@ const TOTAL_PAGES = 100;
 const MOTION_SCALE = Math.min(1, (TOTAL_PAGES - 2) / 98);
 const PAGE_THICKNESS_MM = 0.12;
 
+// Use \n for a line break on the cover. The animation ignores whitespace.
+const BOOK_TITLE = "OPEN\nASSEMBLY";
 const config = {
+  syncTitle: true, // Set to false to use the custom letter groups below.
+  backgroundFile: "", // Upload a photo and enter its filename, e.g. "photo.jpg".
   myColor: "#9C4BFF", // Cover and main letters
   animationCurve: "easeInOutCubic",
   lineLength: 1,
@@ -24,6 +29,26 @@ const config = {
   textBackground: "withBackground",
   keepTrails: true, // Try false to see just one frame on each page.
 };
+
+function interiorLetters() {
+  if (!config.syncTitle) {
+    // Each row contains one main letter and up to two orbiting letters.
+    return [
+      ["O", "A", "S"],
+      ["P", "S", "E"],
+      ["E", "M", "B"],
+      ["N", "L", "Y"],
+    ];
+  }
+
+  const letters = Array.from(BOOK_TITLE.replace(/\s/g, ""));
+  // Start with four main letters. Add groups for titles longer than 12 letters.
+  const count = Math.min(letters.length, Math.max(4, Math.ceil(letters.length / 3)));
+  return letters.slice(0, count).map((letter, i) => {
+    const start = count + 2 * i;
+    return [letter, ...letters.slice(start, start + 2)];
+  });
+}
 
 function easeInOutCubic(t) {
   return t < 0.5 ? 4 * t ** 3 : 1 - (-2 * t + 2) ** 3 / 2;
@@ -216,6 +241,7 @@ async function setup() {
   book.setPageThickness(PAGE_THICKNESS_MM, "mm");
 
   bookFont = await loadFont("/fonts/ApfelGrotezk-Mittel.woff");
+  if (config.backgroundFile) backdrop = await loadImage(config.backgroundFile);
   textFont(bookFont);
   textAlign(CENTER, CENTER);
 
@@ -225,24 +251,15 @@ async function setup() {
   noiseSeed(42);
   easingFunction = getEasingFunction(config.animationCurve);
 
-  const positions = [
-    [-125, -150, 0],
-    [125, -150, 0],
-    [-125, 100, 0],
-    [125, 100, 0],
-  ];
-  // Edit the letters in each group here. The numbers control rotation.
-  const groups = [
-    [["O", "A", "S"], [1, 1, 0]],
-    [["P", "S", "E"], [1, 0, 1]],
-    [["E", "M", "B"], [0, 1, 1]],
-    [["N", "L", "Y"], [1, 0, 1]],
-  ];
-
-  letterGroups = groups.map(
-    ([letters, rotation], i) =>
-      new LetterGroup(letters, positions[i], rotation),
-  );
+  const groups = interiorLetters();
+  const rotations = [[1, 1, 0], [1, 0, 1], [0, 1, 1], [1, 0, 1]];
+  const columns = ceil(sqrt(groups.length));
+  const rows = columns ? ceil(groups.length / columns) : 0;
+  letterGroups = groups.map((letters, i) => {
+    const x = ((i % columns + 0.5) / columns - 0.5) * 500;
+    const y = ((floor(i / columns) + 0.5) / rows - 0.5) * 500 - 25;
+    return new LetterGroup(letters, [x, y, 0], rotations[i % rotations.length]);
+  });
 }
 
 function draw() {
@@ -268,8 +285,11 @@ function drawSpine() {
     spine.push();
     spine.translate(spine.width / 2, spine.height / 2);
     spine.rotate(-HALF_PI);
-    spine.textSize(Math.max(11, spine.width * 0.52));
-    spine.text("OPEN ASSEMBLY", 0, 0);
+    const title = BOOK_TITLE.replace(/\s+/g, " ");
+    const size = spine.width * 0.52;
+    spine.textSize(size);
+    spine.textSize(size * min(1, spine.height * 0.9 / max(1, spine.textWidth(title))));
+    spine.text(title, 0, 0);
     spine.pop();
   });
 }
@@ -280,9 +300,12 @@ function drawCover() {
   noStroke();
   textAlign(CENTER, CENTER);
   textSize(86);
-  textLeading(78);
-  // Edit the cover title here. Use \n to start a new line.
-  text("OPEN\nASSEMBLY", 0, -35);
+  const lines = BOOK_TITLE.split("\n");
+  const widest = max(lines.map(line => textWidth(line)));
+  const size = min(86, 86 * (width - 60) / max(1, widest), 380 / lines.length);
+  textSize(size);
+  textLeading(size * 0.91);
+  text(BOOK_TITLE, 0, -35);
   textSize(18);
   textLeading(24);
   text(`A ${TOTAL_PAGES}-PAGE\nCOMPUTATIONAL BOOK`, 0, 220);
@@ -304,6 +327,16 @@ function drawBackCover() {
 function drawInterior() {
   if (book.pageNumber === 2 || !config.keepTrails) {
     background(0);
+    if (backdrop) {
+      // Fill the page without stretching the photo. Paint it once when trails are on.
+      const zoom = max(width / backdrop.width, height / backdrop.height);
+      push();
+      imageMode(CENTER);
+      image(backdrop, 0, 0, backdrop.width * zoom, backdrop.height * zoom);
+      pop();
+      // Keep the photo's pixels, but let letters pass behind z = 0.
+      clearDepth();
+    }
   }
 
   // The letters still travel all the way to the center, even in a short book.
