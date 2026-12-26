@@ -1,5 +1,5 @@
 /*!
- * p5.book v1.0.1
+ * p5.book v1.1.0
  * PDF book generator addon for p5.js 2.x
  * MIT License — https://github.com/munusshih/p5.book
  * (c) Munus Shih

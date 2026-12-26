@@ -1,6 +1,6 @@
 {
     "name": "p5.book",
-    "version": "1.0.2",
+    "version": "1.1.0",
     "description": "PDF book generator addon for p5.js 2.x",
     "author": "Munus Shih",
     "license": "MIT",

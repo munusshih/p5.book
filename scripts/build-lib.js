@@ -2,7 +2,8 @@ import { build, context } from "esbuild";
 import { readFileSync } from "fs";
 
 const watch = process.argv.includes("--watch");
-const banner = readFileSync("src-lib/BANNER", "utf8").trim();
+const { version } = JSON.parse(readFileSync("package.json", "utf8"));
+const banner = readFileSync("src-lib/BANNER", "utf8").trim().replace("{{version}}", version);
 
 const notices = ["d3-array", "d3-contour", "internmap", "simplify-js", "fonteditor-core"]
   .map(name => `/*! ${name}\n${readFileSync(`node_modules/${name}/LICENSE`, "utf8").trim()}\n*/`)
