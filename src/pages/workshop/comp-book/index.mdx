@@ -372,8 +372,7 @@ is rendered:
 
 - **Start with `background("color")`:** each page begins fresh, opaque, and
   filled with a solid color.
-- **Start with `clear()`:** each page begins fresh and transparent. Use this
-  when the bleed layer should show through.
+- **Start with `clear()`:** each page begins fresh and transparent.
 - **Start with neither:** the previous frame remains, so marks accumulate from
   page to page.
 
@@ -385,8 +384,7 @@ Try all three. Accumulation can become the book’s visual rule, while
 ## <kbd>H</kbd> — Add Bleed
 
 **Bleed** is extra artwork that extends beyond the trim line. If a color or
-image should reach the edge of the printed page, draw it on `book.bleed`, then
-clear the main canvas so the bleed layer remains visible underneath.
+image should reach the edge of the printed page, extend it past the edge of the canvas. The origin stays at trim.
 
 <Diagram
   label="Bleed, trim, and safe area"
@@ -401,8 +399,7 @@ function setup() {
 }
 
 function draw() {
-  book.bleed.background("orange"); // Extends beyond the trim.
-  clear(); // Keeps the main page transparent over the bleed layer.
+  background("orange"); // Extends beyond the trim.
 
   fill("black");
   text(book.pageNumber, 24, 28);

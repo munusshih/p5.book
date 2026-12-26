@@ -339,3 +339,18 @@
         font-size: 11px;
     }
 }
+button.p5book-grid-item {
+    background: transparent;
+    border: 0;
+    padding: 0;
+    font: inherit;
+    color: inherit;
+}
+.p5book-grid-item:disabled { cursor: default; color: #777; }
+.p5book-grid-item:disabled::before {
+    content: "";
+    height: var(--p5book-thumb-h);
+    aspect-ratio: var(--page-ratio);
+    background: #efefef;
+}
+.p5book-render-status { font-size: 0.75em; font-variant-numeric: tabular-nums; }

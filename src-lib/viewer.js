@@ -2,13 +2,17 @@
 // Receives the Book instance as `book`.
 
 import { MM_PER_UNIT } from "./constants.js";
+import { printBook } from "./print.js";
 import styles from "./viewer.css";
-export function showViewer(book) {
+export function showViewer(book, rendering = false) {
   if (book._viewerShown) return;
   book._viewerShown = true;
   book._removeProgressUI();
   let showBleed = book._bleed > 0;
-  let viewItems = book._buildViewItems(showBleed);
+  let viewItems = rendering ? [] : book._buildViewItems(showBleed);
+  const spreads = book._viewSpread && book.totalPages >= 2 && book.totalPages % 2 === 0;
+  const slots = spreads ? book.totalPages / 2 + 1 : book.totalPages;
+  let gridScroll = 0;
   let current = 0;
   let mode = book._viewerMode || "flipbook";
 
@@ -70,6 +74,10 @@ export function showViewer(book) {
       animFrameId = null;
     }
     const item = viewItems[current];
+    if (!item) {
+      stage.textContent = "Rendering the first page…";
+      return;
+    }
     stage.innerHTML = `
       <div class="p5book-flipbook">
         <img src="${item.src}" />
@@ -107,20 +115,45 @@ export function showViewer(book) {
       cancelAnimationFrame(animFrameId);
       animFrameId = null;
     }
-    stage.innerHTML = `<div class="p5book-grid">${viewItems
-      .map(
-        (item, i) => `<div class="p5book-grid-item" data-i="${i}">
-        <img src="${item.src}" /><span>${item.label}</span>
-      </div>`,
-      )
-      .join("")}</div>`;
-    stage.querySelectorAll(".p5book-grid-item").forEach((el) => {
-      el.addEventListener("click", () => {
-        current = parseInt(el.dataset.i);
-        setMode("flipbook");
-      });
+    const grid = document.createElement("div");
+    grid.className = "p5book-grid";
+    for (let i = 0; i < (rendering ? slots : viewItems.length); i++) {
+      const card = document.createElement("button");
+      card.className = "p5book-grid-item";
+      card.type = "button";
+      card.dataset.i = i;
+      card.innerHTML = "<span></span>";
+      grid.appendChild(card);
+      updateCard(card, i);
+    }
+    grid.addEventListener("click", event => {
+      const card = event.target.closest(".p5book-grid-item");
+      if (!card || card.disabled) return;
+      gridScroll = stage.scrollTop;
+      current = Number(card.dataset.i);
+      setMode("flipbook");
     });
+    stage.replaceChildren(grid);
+    stage.scrollTop = gridScroll;
   };
+
+  function updateCard(card, i) {
+    const item = viewItems[i];
+    const pair = spreads && i > 0 && i < slots - 1;
+    const label = pair ? `pp. ${2*i}–${2*i+1}` : String(i === slots - 1 ? book.totalPages : i + 1);
+    card.disabled = !item;
+    card.lastElementChild.textContent = item?.label ?? label;
+    const w = pair ? 2 * (book.bleedWidth - book._bleed) : book.bleedWidth;
+    if (rendering) card.style.setProperty("--page-ratio", w / book.bleedHeight);
+    if (!item) return;
+    const image = new Image();
+    image.loading = "lazy";
+    image.decoding = "async";
+    image.alt = "";
+    if (rendering) image.style.aspectRatio = "var(--page-ratio)";
+    image.src = item.thumbnail || item.src;
+    card.prepend(image);
+  }
 
   let animFrameId = null;
   const render3D = () => {
@@ -518,6 +551,30 @@ export function showViewer(book) {
   };
 
   const toolbar = viewer.querySelector(".p5book-toolbar");
+  const enableTextPrint = () => {
+    if (!book._printPages.some(Boolean)) return;
+    const btn = document.createElement("button");
+    btn.textContent = "print single pages";
+    btn.hidden = !book._exportSpread;
+    btn.id = "p5book-btn-text";
+    btn.title = "Choose Save as PDF in the print dialog. Exports individual pages.";
+    btn.onclick = async () => {
+      if (document.getElementById("p5book-paper")) return;
+      btn.disabled = true;
+      const label = btn.textContent;
+      try {
+        await printBook(book, MM_PER_UNIT[book._unit], (n, total) => {
+          btn.textContent = `preparing PDF ${n}/${total}`;
+        });
+      } catch (error) {
+        alert(error.message);
+      } finally {
+        btn.textContent = label;
+        btn.disabled = false;
+      }
+    };
+    toolbar.querySelector("#p5book-btn-download").before(btn);
+  };
   const setMode = (newMode) => {
     mode = newMode;
     const modeSel = viewer.querySelector("#p5book-mode-sel");
@@ -543,11 +600,22 @@ export function showViewer(book) {
     });
   }
 
-  viewer.querySelector("#p5book-btn-download").addEventListener("click", () => {
+  const download = viewer.querySelector("#p5book-btn-download");
+  download.addEventListener("click", async () => {
     const sel = viewer.querySelector("#p5book-dl-sel");
     const val = sel?.value;
-    if (val === "pdf-all") book.saveAllPages();
-    else if (val === "pdf-no-cover") book.saveNoCover();
+    if (val === "pdf-all" || val === "pdf-no-cover") {
+      download.disabled = true;
+      download.textContent = "preparing PDF…";
+      book._onExportProgress = (n, total) => { download.textContent = `PDF ${n}/${total}`; };
+      try {
+        await (val === "pdf-all" ? book.saveAllPages() : book.saveNoCover());
+      } finally {
+        book._onExportProgress = null;
+        download.disabled = false;
+        download.textContent = "download";
+      }
+    }
     else if (val === "cover-wrap") book.saveCover();
     else if (val === "saddle") book.saveSaddleStitch();
     else if (val === "frames-png") book.exportFrames("png");
@@ -559,6 +627,11 @@ export function showViewer(book) {
     try {
       const sel = viewer.querySelector("#p5book-dl-sel");
       const dlType = sel?.value || "pdf-all";
+      const textPrint = toolbar.querySelector("#p5book-btn-text");
+      if (dlType === "pdf-all" && textPrint && !book._exportSpread) {
+        textPrint.click();
+        return;
+      }
       let pdf;
       if (dlType === "pdf-all") {
         pdf = book._buildAllPagesPDF();
@@ -732,5 +805,56 @@ export function showViewer(book) {
     }
   });
 
-  setMode(book._viewerMode || "flipbook");
+  if (rendering) {
+    let browsing = false;
+    const interacted = () => { browsing = true; };
+    viewer.addEventListener("click", interacted, { once: true });
+    viewer.addEventListener("change", interacted, { once: true });
+    const status = document.createElement("span");
+    status.className = "p5book-render-status";
+    toolbar.querySelector("b").after(status);
+    const flip = toolbar.querySelector('option[value="flipbook"]');
+    const locked = toolbar.querySelectorAll('#p5book-btn-download, #p5book-btn-print, #p5book-dl-sel, #p5book-chk-bleed, option[value="3d"]');
+    locked.forEach(el => el.disabled = true);
+    flip.disabled = true;
+    book._refreshGrid = () => {
+      const n = book._pagesProcessed;
+      status.textContent = `${n} / ${book.totalPages} pages`;
+      const index = n - 1;
+      if (spreads && index % 2 === 1 && n < book.totalPages) return;
+      const pair = spreads && index > 0 && n < book.totalPages;
+      const i = viewItems.length;
+      let item;
+      if (pair) {
+        const [left, right] = book._rtl ? [index, index-1] : [index-1, index];
+        const sheet = book._makeSpreadCanvas(book._rawCanvases[left], book._rawCanvases[right]);
+        item = { src: sheet.toDataURL(book._imageType === "png" ? "image/png" : "image/jpeg", book._jpegQuality),
+          label: `pp. ${index}–${n}` };
+        sheet.width = sheet.height = 0;
+      } else {
+        item = { src: book._pageImages[index], thumbnail: book._thumbnails[index],
+          label: spreads ? (index ? "back cover" : "cover") : String(n) };
+      }
+      viewItems.push(item);
+      flip.disabled = false;
+      if (mode === "grid") updateCard(stage.firstElementChild.children[i], i);
+      else if (i === 0) renderFlipbook();
+      else {
+        viewer.querySelector("#p5book-page-select").add(new Option(item.label, i));
+        viewer.querySelector("#p5book-next").disabled = current === i;
+      }
+      if (n === book.totalPages) {
+        rendering = false;
+        locked.forEach(el => el.disabled = false);
+        book._refreshGrid = null;
+        viewer.removeEventListener("click", interacted);
+        viewer.removeEventListener("change", interacted);
+        if (book._viewerMode === "3d" && !browsing && current === 0) setMode("3d");
+        enableTextPrint();
+      }
+    };
+    status.textContent = `0 / ${book.totalPages} pages`;
+  }
+  if (!rendering) enableTextPrint();
+  setMode(rendering && book._viewerMode === "3d" ? "flipbook" : book._viewerMode || "flipbook");
 }

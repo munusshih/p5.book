@@ -551,12 +551,7 @@ function setup() {
 }
 
 function draw() {
-  // book.bleed covers the full bleed area — draw backgrounds here
-  book.bleed.background(220, 60, 80);
-
-  // the main canvas sits on top, inside the trim marks
-  clear(); // transparent so bleed shows through
-
+  background(220, 60, 80); // includes bleed
   fill(255);
   textSize(20);
   textAlign(LEFT, TOP);
@@ -572,15 +567,12 @@ function draw() {
 </div>
 
 <div class="step" data-step="2">
-  To draw on the bleed area, use `book.bleed` instead of the main canvas. For
-  example, `book.bleed.background(220, 60, 80)` will fill the entire bleed area
-  with that colour. The main canvas is still where you draw your content, but
-  the bleed layer is where you draw any backgrounds or elements that should
-  extend to the edge of the page.
+  Draw as usual. Backgrounds fill the whole sheet. The origin stays at
+  trim, so shapes can extend into the bleed using negative coordinates.
 </div>
 
 <div class="step" data-step="3">
-  You can also use the bleed layer to add design elements that intentionally go past the trim line, like an image.
+  You can also use the extended canvas to add design elements that intentionally go past the trim line, like an image.
 
 ```js
 let img;
@@ -593,11 +585,8 @@ async function setup() {
 }
 
 function draw() {
-  // draw a big circle that extends into the bleed area
-  book.bleed.image(img, 0, 0, book.bleed.width, book.bleed.height);
-
-  // main canvas content
-  clear();
+  const x = book.bleedX, y = book.bleedY;
+  image(img, -x, -y, width + 2 * x, height + 2 * y);
   fill(255);
   textSize(width / 2);
   textAlign(LEFT, TOP);
@@ -607,7 +596,7 @@ function draw() {
 }
 ```
 
-Here we load an image and draw it on the bleed layer, making it extend past the trim line. The main canvas is still where we draw the page number, but the image fills the entire bleed area.
+The image fills the entire sheet. The page number stays inside trim.
 
 </div>
 
@@ -631,7 +620,7 @@ function setup() {
 <div class="try">
   - Try changing the bleed size to see how it affects the canvas and bleed area.
   - Try turning crop marks off and on with `book.setCropMarks(false/true)`. -
-  Try drawing different shapes or images on the bleed layer to create
+  Try drawing different shapes or images on the extended canvas to create
   interesting designs that go to the edge of the page.
 </div>
 
@@ -911,7 +900,7 @@ Here is a quick cheat sheet of the most important functions and variables in p5.
 | `book.progress`                        | 0 on page 1 → 1 on last page                           |
 | `book.isFirstPage()`                   | true only on the first page                            |
 | `book.isLastPage()`                    | true only on the last page                             |
-| `book.bleed.background(c)`             | full-bleed background — extends past trim              |
+| `background(c)`             | full-bleed background — extends past trim              |
 | `book.addPage()`                       | save this page — always put this **last**              |
 
 ## <kbd>N</kbd> — common bugs
@@ -923,7 +912,7 @@ Quick debug table for workshop problems:
 | only one page exports                           | `book.addPage()` was put in `setup()`         | move it to the end of `draw()`                                    |
 | blank PDF pages                                 | capture happens before drawing                | draw first, call `book.addPage()` last                            |
 | spread helpers fail (`isLeftPage`)              | spread mode not enabled                       | call `book.setSpread(true, true)` in `setup()`                    |
-| bleed is not visible                            | bleed layer not used                          | draw full backgrounds on `book.bleed`, then `clear()` main canvas |
+| bleed is not visible                            | art ends at trim                          | use `background()` or extend artwork past trim |
 | cover/back look same as inside                  | no first/last page conditions                 | use `book.isFirstPage()` and `book.isLastPage()`                  |
 | wrong page numbering logic                      | mixed 0-based and 1-based page values         | use `book.page` for arrays, `book.pageNumber` for display         |
 | custom font does not appear                     | font not loaded or not applied                | `await loadFont(...)`, then `textFont(myFont)`                    |
@@ -985,7 +974,7 @@ Because this workshop focuses on fundamentals, there are many p5.book features w
 | R      | `clear()` and redraw logic across pages                         | TBD    |
 | S      | advanced spine styling: textures, type systems, edge-safe rules | TBD    |
 | T      | `saveSaddleStitch()` export and /4 page constraints             | TBD    |
-| U      | advanced bleed tools: `bleed.draw()`, width, height             | TBD    |
+| U      | advanced bleed tools: `book.bleedX`, `book.bleedY`             | TBD    |
 | V      | crop mark control with `book.setCropMarks()`                    | TBD    |
 | W      | 3D viewer controls: `set3DBackground()`, edge colors            | TBD    |
 | X      | styling p5.book viewer UI with CSS                              | TBD    |

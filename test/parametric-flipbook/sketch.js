@@ -24,10 +24,10 @@ function setup() {
   book.setViewerMode("3d")
 
   textAlign(LEFT, TOP);
+  drawSpine(); // The spine is identical for every page.
 }
 
 function draw() {
-  drawSpine();
   background(0);
   textFont(FONT_FAMILY);
   textStyle(BOLD);
@@ -82,7 +82,6 @@ function drawSpine() {
 }
 
 function drawCoverPage() {
-  book.bleed.background(0);
   push();
   textSize(50);
   textLeading(50);

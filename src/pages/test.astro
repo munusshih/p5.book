@@ -320,7 +320,7 @@ const examples = getTestExamples();
     <h3><GuideIcon name="code" /> Make One More Change</h3>
     <p>
       Try smaller letters next. In the same sketch, replace <code
-        >textSize(350);</code
+        >textSize(min(350, min(width, height) * 0.8));</code
       > with:
     </p>
     <Code
@@ -330,10 +330,10 @@ const examples = getTestExamples();
     />
     <p>
       Save again. The letters now have more breathing room. Or change the words
-      on the spine: near the top of the file, find the line below in <code>setup()</code> and replace only the text between the quotes (leave <code>, 0, 0);</code> alone):
+      on the spine. In <code>setup()</code>, find the line below and replace only the text between the quotes. The title shrinks to fit the spine.
     </p>
     <Code
-      code={'book.spine.text("p5.book       From A to Z", 0, 0);'}
+      code={'const spineText = "p5.book       From A to Z";'}
       lang="js"
       theme="github-light"
     />

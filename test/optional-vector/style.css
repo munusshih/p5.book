@@ -1,0 +1,33 @@
+.optional-vector-viewer { --p5book-font: system-ui, sans-serif; --p5book-font-size: 14px; --p5book-bg: #eeeae1; --p5book-thumb-h: 260px; }
+body { margin: 0; background: #eeeae1; color: #194635; font: 16px/1.5 system-ui, sans-serif; }
+.optional-vector-viewer .p5book-toolbar { min-height: 48px; background: #f8f6f0; border-bottom: 1px solid #d8d8cc; }
+.optional-vector-viewer .p5book-stage { margin-right: 355px; }
+.optional-vector-viewer .p5book-grid { gap: 26px; padding: 30px; }
+.optional-vector-viewer .p5book-grid-item { gap: 10px; }
+.optional-vector-viewer .p5book-grid-item img { box-shadow: 0 4px 18px #183c2914; }
+.optional-vector-viewer .p5book-flipbook img { max-width: calc(100vw - 440px); }
+.export-inspector { position: absolute; right: 0; top: 73px; bottom: 0; width: 303px; padding: 24px 26px; overflow: auto; background: #f8f6f0; border-left: 1px solid #d8d8cc; font-size: 14px; line-height: 1.5; }
+.export-inspector h1 { font-size: 30px; line-height: 1.1; margin: 12px 0 18px; letter-spacing: -1px; }
+.experiment-label { color: #687066; letter-spacing: 2px; font-size: 10px; font-weight: 700; margin: 0; }
+#export-summary { padding: 12px 0; font-weight: 650; border-top: 1px solid #d8d8cc; border-bottom: 1px solid #d8d8cc; }
+.export-page { padding: 14px 0; border-bottom: 1px solid #d8d8cc; }
+.export-page h2 { display: flex; align-items: center; justify-content: space-between; font-size: 15px; margin: 0; }
+.export-page p { font-size: 13px; color: #5e665b; margin: 10px 0; }
+.export-page label { display: flex; align-items: center; justify-content: space-between; font-size: 12px; gap: 10px; }
+.export-page select { max-width: 150px; padding: 6px; border: 1px solid #c7cdbf; background: white; border-radius: 4px; color: #194635; }
+.export-badge { border: 0; padding: 4px 9px; border-radius: 20px; font: 600 11px/1.4 system-ui, sans-serif; cursor: pointer; }
+.export-badge.vector { color: #194635; background: #dbe8d9; }
+.export-badge.raster { color: #8a3d24; background: #f3e0d1; }
+.export-badge.hybrid { color: #334b7c; background: #dfe6f5; }
+.export-details > summary { cursor: pointer; padding: 12px 0; font-weight: 600; }
+.export-note { font-size: 12px; color: #687066; }
+.export-error:empty { display: none; }
+.export-page .export-error { color: #a3341e; }
+.export-inspector pre { white-space: pre-wrap; font-size: 12px; }
+@media (max-width: 760px) {
+  .optional-vector-viewer { overflow: auto; }
+  .optional-vector-viewer .p5book-stage { margin-right: 0; flex: none; overflow: visible; }
+  .export-inspector { position: static; box-sizing: border-box; width: 100%; overflow: visible; border-left: 0; border-top: 1px solid #d8d8cc; }
+  .optional-vector-viewer .p5book-grid-item img { height: 180px; }
+  .optional-vector-viewer .p5book-flipbook img { max-width: calc(100vw - 64px); }
+}

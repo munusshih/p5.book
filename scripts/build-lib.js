@@ -4,6 +4,10 @@ import { readFileSync } from "fs";
 const watch = process.argv.includes("--watch");
 const banner = readFileSync("src-lib/BANNER", "utf8").trim();
 
+const notices = ["d3-array", "d3-contour", "internmap", "simplify-js", "fonteditor-core"]
+  .map(name => `/*! ${name}\n${readFileSync(`node_modules/${name}/LICENSE`, "utf8").trim()}\n*/`)
+  .join("\n");
+
 export const config = {
   entryPoints: ["src-lib/index.js"],
   bundle: true,
@@ -11,6 +15,7 @@ export const config = {
   format: "iife",
   outfile: "p5.book.js",
   banner: { js: banner },
+  footer: { js: notices },
   // Keep code structure mostly intact, but strip extra whitespace in build output.
   minifyWhitespace: !watch,
   minifyIdentifiers: false,
