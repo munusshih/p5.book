@@ -5,8 +5,8 @@ For setup and pull requests, see [Contributing](../CONTRIBUTING.md).
 ## Build commands
 
 - `npm run dev` starts the development server without opening a browser.
-- `npm run lib:build` rebuilds `p5.book.js` from `src-lib/`.
-- `npm run lib:watch` watches just the library source.
+- `npm run lib:build` produces the fully minified `p5.book.js` from `src-lib/`.
+- `npm run lib:watch` writes a readable bundle for debugging. Stop the watcher and run `npm run build` before committing the generated files.
 - `npm run build` builds the library and documentation site.
 
 The dev server rebuilds the library when `src-lib/` changes. Example books load that local bundle alongside the dependencies in `test/lib/`.
