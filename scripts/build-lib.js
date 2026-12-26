@@ -16,10 +16,8 @@ export const config = {
   outfile: "p5.book.js",
   banner: { js: banner },
   footer: { js: notices },
-  // Keep code structure mostly intact, but strip extra whitespace in build output.
-  minifyWhitespace: !watch,
-  minifyIdentifiers: false,
-  minifySyntax: false,
+  // Keep lib:watch readable. Minify whitespace, syntax and identifiers for distribution.
+  minify: !watch,
   // import './viewer.css' in viewer.js is bundled as an inlined text string
   loader: { ".css": "text" },
 };
