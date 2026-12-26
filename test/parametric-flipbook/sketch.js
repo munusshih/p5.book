@@ -2,11 +2,13 @@
 // description: Parametric curves rendered page by page from one equation.
 
 let book;
+// Change the font and cover text here. Use \n for a line break.
 const FONT_FAMILY = "Helvetica Neue, Helvetica, Arial, sans-serif";
 const BOOK_TITLE = "This Is a Computational Flipbook Generated with p5.book.\n\nThe Parametric Curves Are Rendered Page-by-Page from a Single Equation in p5.js";
+// Width, height and bleed use BOOK_UNIT below.
 const BOOK_WIDTH = 85;
 const BOOK_HEIGHT = 148;
-const BOOK_PAGES = 300;
+const BOOK_PAGES = 300; // Choose an even number for facing pages. Try 12 first.
 const BOOK_UNIT = "mm";
 const BOOK_BLEED = 3;
 const BOOK_DPI = 300;
@@ -28,10 +30,10 @@ function setup() {
 }
 
 function draw() {
-  background(0);
+  background(0); // Page color. Try "navy" instead of 0 for a dark blue.
   textFont(FONT_FAMILY);
   textStyle(BOLD);
-  fill("white");
+  fill("white"); // Cover text and page numbers
   textSize(50);
   noStroke();
 
@@ -83,8 +85,8 @@ function drawSpine() {
 
 function drawCoverPage() {
   push();
-  textSize(50);
-  textLeading(50);
+  textSize(50); // Cover font size
+  textLeading(50); // Distance between lines of text
   text(
     BOOK_TITLE.toUpperCase(),
     20,
@@ -150,8 +152,8 @@ function drawContentPage() {
   text("Page " + (contentIndex + 1), 20, 20, width - 40);
 
   noFill();
-  stroke(255);
-  strokeWeight(1);
+  stroke(255); // Curve color
+  strokeWeight(1); // Thickness of the curve
   translate(width / 2, height / 2);
 
   beginShape();

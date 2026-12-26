@@ -49,6 +49,26 @@
     cursor: pointer;
 }
 
+.p5book-chk-label[hidden] {
+    display: none;
+}
+
+.p5book-spread {
+    position: relative;
+}
+
+@media screen {
+    .p5book-show-gutter .p5book-spread::after {
+        content: "";
+        position: absolute;
+        inset: 0 auto 0 50%;
+        transform: translateX(-50%);
+        border-left: 1px dashed black;
+        background: white;
+        pointer-events: none;
+    }
+}
+
 .p5book-stage {
     flex: 1;
     overflow: auto;

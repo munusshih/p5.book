@@ -10,8 +10,10 @@ export function showViewer(book, rendering = false) {
   book._removeProgressUI();
   let showBleed = book._bleed > 0;
   let viewItems = rendering ? [] : book._buildViewItems(showBleed);
-  const spreads = book._viewSpread && book.totalPages >= 2 && book.totalPages % 2 === 0;
-  const slots = spreads ? book.totalPages / 2 + 1 : book.totalPages;
+  const pageCount = rendering ? book.totalPages : book._rawCanvases.length;
+  const spreads = book._viewSpread && pageCount >= 2 && pageCount % 2 === 0;
+  const slots = spreads ? pageCount / 2 + 1 : pageCount;
+  const isPair = i => spreads && i > 0 && i < slots - 1;
   let gridScroll = 0;
   let current = 0;
   let mode = book._viewerMode || "flipbook";
@@ -47,6 +49,7 @@ export function showViewer(book, rendering = false) {
         <option value="3d">3d viewer</option>
       </select>
       ${book._bleed > 0 ? '<label class="p5book-chk-label"><input type="checkbox" id="p5book-chk-bleed" checked> bleed</label>' : ""}
+      ${spreads && slots > 2 ? '<label class="p5book-chk-label" title="Show the center line on facing pages in preview only"><input type="checkbox" id="p5book-chk-gutter"> gutter</label>' : ""}
       <span style="flex:1"></span>
       <select id="p5book-dl-sel">
         <option value="pdf-all">PDF (all pages)</option>
@@ -65,6 +68,20 @@ export function showViewer(book, rendering = false) {
   document.body.appendChild(viewer);
 
   const stage = viewer.querySelector("#p5book-stage");
+  const gutter = viewer.querySelector("#p5book-chk-gutter");
+  gutter?.addEventListener("change", () => {
+    stage.classList.toggle("p5book-show-gutter", gutter.checked);
+  });
+
+  // Keep the guide on the displayed image, separate from the export canvases.
+  function previewImage(image, index) {
+    if (!isPair(index)) return image;
+    const spread = document.createElement("span");
+    spread.className = "p5book-spread";
+    spread.append(image);
+    return spread;
+  }
+
   const prevArrow = book._rtl ? "&rarr;" : "&larr;";
   const nextArrow = book._rtl ? "&larr;" : "&rarr;";
 
@@ -80,7 +97,6 @@ export function showViewer(book, rendering = false) {
     }
     stage.innerHTML = `
       <div class="p5book-flipbook">
-        <img src="${item.src}" />
         <div class="p5book-flipbook-nav">
           <button id="p5book-prev" ${current === 0 ? "disabled" : ""}>${prevArrow}</button>
           <select id="p5book-page-select">
@@ -90,6 +106,9 @@ export function showViewer(book, rendering = false) {
         </div>
       </div>
     `;
+    const image = new Image();
+    image.src = item.src;
+    stage.firstElementChild.prepend(previewImage(image, current));
     stage.querySelector("#p5book-prev").addEventListener("click", () => {
       if (current > 0) {
         current--;
@@ -139,8 +158,8 @@ export function showViewer(book, rendering = false) {
 
   function updateCard(card, i) {
     const item = viewItems[i];
-    const pair = spreads && i > 0 && i < slots - 1;
-    const label = pair ? `pp. ${2*i}–${2*i+1}` : String(i === slots - 1 ? book.totalPages : i + 1);
+    const pair = isPair(i);
+    const label = pair ? `pp. ${2*i}–${2*i+1}` : String(i === slots - 1 ? pageCount : i + 1);
     card.disabled = !item;
     card.lastElementChild.textContent = item?.label ?? label;
     const w = pair ? 2 * (book.bleedWidth - book._bleed) : book.bleedWidth;
@@ -152,7 +171,7 @@ export function showViewer(book, rendering = false) {
     image.alt = "";
     if (rendering) image.style.aspectRatio = "var(--page-ratio)";
     image.src = item.thumbnail || item.src;
-    card.prepend(image);
+    card.prepend(previewImage(image, i));
   }
 
   let animFrameId = null;
@@ -577,6 +596,7 @@ export function showViewer(book, rendering = false) {
   };
   const setMode = (newMode) => {
     mode = newMode;
+    if (gutter) gutter.parentElement.hidden = mode === "3d";
     const modeSel = viewer.querySelector("#p5book-mode-sel");
     if (modeSel) modeSel.value = mode;
     if (mode === "flipbook") renderFlipbook();
