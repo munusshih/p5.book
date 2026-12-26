@@ -188,7 +188,7 @@ book.setSpread(true, true); // explicit both on
 
 Use `isLeftPage()` and `isRightPage()` to position content based on which side of the spread the current page is on.
 
-In flipbook or grid view, check **gutter** to see where facing pages meet. The guide stays off the front and back covers and only appears in the preview. It won't print or appear in downloaded files.
+In flipbook and grid views, a soft shadow shows where facing pages fold together. Uncheck **gutter** for a flat preview. The fold stays off the covers and never appears in prints or downloads.
 
 ### book.setViewSpread( bool )
 
@@ -545,7 +545,7 @@ On 2D canvases, p5.book separates supported text from surrounding artwork. It bu
 
 Text in images or graphics buffers stays rasterized. Complex scripts, clipping, filters and other effects can flatten text or entire pages. Cover wraps and saddle-stitch exports use page images. Large books can require substantial memory. Pass `{ editableText: false }` to skip text capture.
 
-To use the browser’s own font handling, choose **print** for individual pages or **print single pages** when viewing a book configured to export spreads. Choose **Save as PDF** in the print dialog and use actual size with margins, headers and footers turned off.
+The **print** button follows the export layout. To preview spreads and print individual pages with the browser’s own font handling, use `book.setSpread(true, false)` in `setup()`. Choose **Save as PDF** in the print dialog and use actual size with margins, headers and footers turned off.
 
 ### book.setViewerMode( mode )
 

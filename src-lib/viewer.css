@@ -58,13 +58,25 @@
 }
 
 @media screen {
+    /* The paper catches light on either side of the recessed binding. */
     .p5book-show-gutter .p5book-spread::after {
         content: "";
         position: absolute;
         inset: 0 auto 0 50%;
+        width: clamp(24px, 18%, 180px);
         transform: translateX(-50%);
-        border-left: 1px dashed black;
-        background: white;
+        background:
+            linear-gradient(to right,
+                transparent 22%, rgb(0 0 0 / 5%) 34%,
+                rgb(0 0 0 / 17%) 42%, rgb(0 0 0 / 36%) 47%,
+                rgb(0 0 0 / 62%) 49.5%, rgb(0 0 0 / 76%) 50%,
+                rgb(0 0 0 / 42%) 51%, rgb(0 0 0 / 16%) 55%,
+                rgb(0 0 0 / 4%) 61%, transparent 70%),
+            linear-gradient(to right,
+                transparent, rgb(255 255 255 / 6%) 18%,
+                rgb(255 255 255 / 10%) 26%, transparent 48%,
+                transparent 50%, rgb(255 255 255 / 16%) 64%,
+                rgb(255 255 255 / 8%) 76%, transparent);
         pointer-events: none;
     }
 }

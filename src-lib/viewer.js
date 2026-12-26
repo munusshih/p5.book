@@ -49,7 +49,7 @@ export function showViewer(book, rendering = false) {
         <option value="3d">3d viewer</option>
       </select>
       ${book._bleed > 0 ? '<label class="p5book-chk-label"><input type="checkbox" id="p5book-chk-bleed" checked> bleed</label>' : ""}
-      ${spreads && slots > 2 ? '<label class="p5book-chk-label" title="Show the center line on facing pages in preview only"><input type="checkbox" id="p5book-chk-gutter"> gutter</label>' : ""}
+      ${spreads && slots > 2 ? '<label class="p5book-chk-label" title="Show a shaded fold between facing pages in preview only"><input type="checkbox" id="p5book-chk-gutter" checked> gutter</label>' : ""}
       <span style="flex:1"></span>
       <select id="p5book-dl-sel">
         <option value="pdf-all">PDF (all pages)</option>
@@ -69,11 +69,13 @@ export function showViewer(book, rendering = false) {
 
   const stage = viewer.querySelector("#p5book-stage");
   const gutter = viewer.querySelector("#p5book-chk-gutter");
-  gutter?.addEventListener("change", () => {
-    stage.classList.toggle("p5book-show-gutter", gutter.checked);
-  });
+  if (gutter) {
+    const updateGutter = () => stage.classList.toggle("p5book-show-gutter", gutter.checked);
+    gutter.addEventListener("change", updateGutter);
+    updateGutter();
+  }
 
-  // Keep the guide on the displayed image, separate from the export canvases.
+  // Keep the fold on the displayed image, separate from the export canvases.
   function previewImage(image, index) {
     if (!isPair(index)) return image;
     const spread = document.createElement("span");
@@ -570,30 +572,6 @@ export function showViewer(book, rendering = false) {
   };
 
   const toolbar = viewer.querySelector(".p5book-toolbar");
-  const enableTextPrint = () => {
-    if (!book._printPages.some(Boolean)) return;
-    const btn = document.createElement("button");
-    btn.textContent = "print single pages";
-    btn.hidden = !book._exportSpread;
-    btn.id = "p5book-btn-text";
-    btn.title = "Choose Save as PDF in the print dialog. Exports individual pages.";
-    btn.onclick = async () => {
-      if (document.getElementById("p5book-paper")) return;
-      btn.disabled = true;
-      const label = btn.textContent;
-      try {
-        await printBook(book, MM_PER_UNIT[book._unit], (n, total) => {
-          btn.textContent = `preparing PDF ${n}/${total}`;
-        });
-      } catch (error) {
-        alert(error.message);
-      } finally {
-        btn.textContent = label;
-        btn.disabled = false;
-      }
-    };
-    toolbar.querySelector("#p5book-btn-download").before(btn);
-  };
   const setMode = (newMode) => {
     mode = newMode;
     if (gutter) gutter.parentElement.hidden = mode === "3d";
@@ -643,13 +621,22 @@ export function showViewer(book, rendering = false) {
     else book.saveAllPages();
   });
 
-  viewer.querySelector("#p5book-btn-print").addEventListener("click", () => {
+  const printButton = viewer.querySelector("#p5book-btn-print");
+  printButton.addEventListener("click", async () => {
     try {
       const sel = viewer.querySelector("#p5book-dl-sel");
       const dlType = sel?.value || "pdf-all";
-      const textPrint = toolbar.querySelector("#p5book-btn-text");
-      if (dlType === "pdf-all" && textPrint && !book._exportSpread) {
-        textPrint.click();
+      if (dlType === "pdf-all" && !book._exportSpread && book._printPages.some(Boolean)) {
+        if (document.getElementById("p5book-paper")) return;
+        printButton.disabled = true;
+        try {
+          await printBook(book, MM_PER_UNIT[book._unit], (n, total) => {
+            printButton.textContent = `preparing PDF ${n}/${total}`;
+          });
+        } finally {
+          printButton.textContent = "print";
+          printButton.disabled = false;
+        }
         return;
       }
       let pdf;
@@ -870,11 +857,9 @@ export function showViewer(book, rendering = false) {
         viewer.removeEventListener("click", interacted);
         viewer.removeEventListener("change", interacted);
         if (book._viewerMode === "3d" && !browsing && current === 0) setMode("3d");
-        enableTextPrint();
       }
     };
     status.textContent = `0 / ${book.totalPages} pages`;
   }
-  if (!rendering) enableTextPrint();
   setMode(rendering && book._viewerMode === "3d" ? "flipbook" : book._viewerMode || "flipbook");
 }
