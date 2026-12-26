@@ -28,6 +28,10 @@ npm test
 
 Edit the library in `src-lib/`; `p5.book.js` is generated. More on builds and preview caching in [Development notes](docs/DEVELOPMENT.md).
 
+## Documenting p5.book
+
+Use `p5.book@latest` in the README, API reference, workshops and other setup instructions. For CDN examples, use `https://unpkg.com/p5.book@latest/p5.book.js`. Keep runnable examples and tests on the local bundle so they exercise changes before release.
+
 ## Sending a pull request
 
 Describe what changed and how you checked it. For code or site changes, run `npm run build` and try the affected page or book. If you changed book output, check the exported PDF too. For text edits, check links and instructions.
