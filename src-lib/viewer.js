@@ -3,6 +3,7 @@
 
 import { MM_PER_UNIT } from "./constants.js";
 import { printBook } from "./print.js";
+import { createPageTurn } from "./page-turn.js";
 import styles from "./viewer.css";
 export function showViewer(book, rendering = false) {
   if (book._viewerShown) return;
@@ -50,6 +51,7 @@ export function showViewer(book, rendering = false) {
       </select>
       ${book._bleed > 0 ? '<label class="p5book-chk-label"><input type="checkbox" id="p5book-chk-bleed" checked> bleed</label>' : ""}
       ${spreads && slots > 2 ? '<label class="p5book-chk-label" title="Show a shaded fold between facing pages in preview only"><input type="checkbox" id="p5book-chk-gutter" checked> gutter</label>' : ""}
+      ${slots > 1 ? '<label class="p5book-chk-label" title="Animate page turns. Click a page or drag from its edge."><input type="checkbox" id="p5book-chk-flip"> flip</label>' : ""}
       <span style="flex:1"></span>
       <select id="p5book-dl-sel">
         <option value="pdf-all">PDF (all pages)</option>
@@ -87,7 +89,7 @@ export function showViewer(book, rendering = false) {
   const prevArrow = book._rtl ? "&rarr;" : "&larr;";
   const nextArrow = book._rtl ? "&larr;" : "&rarr;";
 
-  const renderFlipbook = () => {
+  const renderFlipbook = (image = new Image()) => {
     if (animFrameId) {
       cancelAnimationFrame(animFrameId);
       animFrameId = null;
@@ -108,28 +110,199 @@ export function showViewer(book, rendering = false) {
         </div>
       </div>
     `;
-    const image = new Image();
-    image.src = item.src;
+    if (!image.src) image.src = item.src;
     stage.firstElementChild.prepend(previewImage(image, current));
-    stage.querySelector("#p5book-prev").addEventListener("click", () => {
-      if (current > 0) {
-        current--;
-        renderFlipbook();
-      }
-    });
-    stage.querySelector("#p5book-next").addEventListener("click", () => {
-      if (current < viewItems.length - 1) {
-        current++;
-        renderFlipbook();
-      }
-    });
+    stage.querySelector("#p5book-prev").addEventListener("click", () => step(-1));
+    stage.querySelector("#p5book-next").addEventListener("click", () => step(1));
     stage
       .querySelector("#p5book-page-select")
       .addEventListener("change", (e) => {
-        current = parseInt(e.target.value);
-        renderFlipbook();
+        const index = Number(e.target.value);
+        stopTurn();
+        if (Math.abs(index - current) === 1) step(index - current);
+        else {
+          current = index;
+          renderFlipbook();
+        }
       });
   };
+
+  const flipBox = viewer.querySelector("#p5book-chk-flip");
+  const reduced = matchMedia("(prefers-reduced-motion: reduce)");
+  let renderer, turn, drag;
+
+  function stopTurn(commit = false) {
+    drag = null;
+    if (!turn) return;
+    const old = turn;
+    turn = null;
+    cancelAnimationFrame(old.frame);
+    renderer.canvas.remove();
+    stage.classList.remove("p5book-turning");
+    if (commit) {
+      current = old.index;
+      renderFlipbook(old.image);
+    } else {
+      const select = stage.querySelector("#p5book-page-select");
+      if (select) select.value = current;
+    }
+  }
+
+  function updateFlip() {
+    stopTurn();
+    if (!flipBox.checked) renderer?.release();
+    if (flipBox.checked && mode === "flipbook" && !renderer) {
+      renderer = createPageTurn();
+      if (!renderer) {
+        flipBox.checked = false;
+        flipBox.disabled = true;
+        flipBox.parentElement.title = "Page turns require WebGL";
+      } else {
+        renderer.canvas.addEventListener("webglcontextlost", () => {
+          stopTurn();
+          renderer = null;
+          flipBox.checked = false;
+          updateFlip();
+        });
+      }
+    }
+    stage.classList.toggle("p5book-flip-enabled", flipBox.checked);
+  }
+
+  if (flipBox) {
+    flipBox.checked = book._flipAnimation && !reduced.matches;
+    flipBox.addEventListener("change", updateFlip);
+    reduced.addEventListener("change", () => {
+      if (reduced.matches) {
+        flipBox.checked = false;
+        updateFlip();
+      }
+    });
+    gutter?.addEventListener("change", () => stopTurn());
+    window.addEventListener("resize", () => stopTurn());
+    stage.addEventListener("scroll", () => {
+      if (!turn?.draw) return;
+      renderer.canvas.style.transform =
+        `translate(${turn.left - stage.scrollLeft}px, ${turn.top - stage.scrollTop}px)`;
+    });
+  }
+
+  // Only the two adjacent previews are decoded. Never wait for an animation
+  // when jumping through the book or when a second key press overtakes it.
+  function step(delta, pointer = null) {
+    if (turn) stopTurn(turn.goal === 1);
+    const index = current + delta;
+    if (!viewItems[index]) return;
+    if (!flipBox?.checked) {
+      current = index;
+      renderFlipbook();
+      return;
+    }
+    const source = stage.querySelector(".p5book-flipbook img");
+    const image = new Image();
+    image.src = viewItems[index].src;
+    const active = turn = { index, image, progress: 0, goal: pointer ? null : 1 };
+    const corner = pointer?.corner ?? .85;
+    Promise.all([source.decode(), image.decode()]).then(() => {
+      if (turn !== active) return;
+      const rect = source.getBoundingClientRect();
+      // Use the same CSS limits as the viewer, including for wide covers.
+      image.style.cssText = "position:fixed; top:0; left:0; visibility:hidden";
+      source.closest(".p5book-flipbook").append(image);
+      const { width, height } = image.getBoundingClientRect();
+      image.remove();
+      image.removeAttribute("style");
+      const from = { image: source, rect, pair: isPair(current) };
+      const to = { image, rect: { width, height, left: rect.left, top: rect.top }, pair: isPair(index) };
+      const single = !from.pair && !to.pair;
+      const reverse = single && delta < 0;
+      const direction = (book._rtl ? -1 : 1) * (single ? 1 : delta);
+      const draw = renderer.prepare(reverse ? to : from, reverse ? from : to,
+        direction, single, corner, !!gutter?.checked);
+      active.draw = value => draw(reverse ? 1 - value : value);
+      active.left = stage.scrollLeft;
+      active.top = stage.scrollTop;
+      renderer.canvas.style.transform = "";
+      stage.append(renderer.canvas);
+      stage.classList.add("p5book-turning");
+      active.draw(active.progress);
+      if (active.goal !== null) settle(active.goal);
+    }).catch(error => {
+      if (turn !== active) return;
+      console.warn("[p5.book] Skipping page animation", error);
+      stopTurn(active.goal === 1);
+    });
+  }
+
+  function settle(goal) {
+    const active = turn;
+    active.goal = goal;
+    if (!active.draw) return;
+    cancelAnimationFrame(active.frame);
+    const start = active.progress;
+    const duration = book._flipDuration * Math.sqrt(Math.abs(goal - start));
+    const began = performance.now();
+    function animate(now) {
+      if (turn !== active) return;
+      const t = duration ? Math.max(0, (now - began) / duration) : 1;
+      if (t >= 1) return stopTurn(goal === 1);
+      const eased = t * t * (3 - 2 * t);
+      active.progress = start + (goal - start) * eased;
+      active.draw(active.progress);
+      active.frame = requestAnimationFrame(animate);
+    }
+    active.frame = requestAnimationFrame(animate);
+  }
+
+  stage.addEventListener("pointerdown", event => {
+    if (!flipBox?.checked || mode !== "flipbook" || turn || !event.isPrimary ||
+        event.button !== 0 || !event.target.matches(".p5book-flipbook img")) return;
+    const rect = event.target.getBoundingClientRect();
+    const x = (event.clientX - rect.left) / rect.width;
+    drag = {
+      id: event.pointerId, x: event.clientX, width: rect.width,
+      corner: Math.max(-1, Math.min(1, 2 * (event.clientY - rect.top) / rect.height - 1)),
+      delta: (x > .5 ? 1 : -1) * (book._rtl ? -1 : 1),
+      time: event.timeStamp,
+    };
+    stage.setPointerCapture(event.pointerId);
+    event.preventDefault();
+  });
+  stage.addEventListener("pointermove", event => {
+    if (drag?.id !== event.pointerId) return;
+    const distance = (drag.x - event.clientX) * (book._rtl ? -1 : 1);
+    if (!turn) {
+      if (Math.abs(distance) < 5) return;
+      drag.delta = Math.sign(distance);
+      step(drag.delta, drag);
+      if (!turn) {
+        drag = null;
+        return;
+      }
+    }
+    turn.progress = Math.min(1, Math.max(0, distance * drag.delta / drag.width));
+    if (turn.draw && !turn.frame) {
+      const active = turn;
+      active.frame = requestAnimationFrame(() => {
+        active.frame = null;
+        active.draw(active.progress);
+      });
+    }
+  });
+  stage.addEventListener("pointerup", event => {
+    if (drag?.id !== event.pointerId) return;
+    const { delta, time } = drag;
+    drag = null;
+    if (!turn) {
+      step(isPair(current) ? delta : current === 0 ? 1 : current === slots - 1 ? -1 : delta);
+    } else {
+      const swipe = event.timeStamp - time < 270 && turn.progress > .065;
+      settle(swipe || turn.progress > .32 ? 1 : 0);
+    }
+  });
+  stage.addEventListener("lostpointercapture", event => {
+    if (drag?.id === event.pointerId) stopTurn();
+  });
 
   const renderGrid = () => {
     if (animFrameId) {
@@ -573,7 +746,13 @@ export function showViewer(book, rendering = false) {
 
   const toolbar = viewer.querySelector(".p5book-toolbar");
   const setMode = (newMode) => {
+    stopTurn();
     mode = newMode;
+    if (flipBox) {
+      flipBox.parentElement.hidden = mode !== "flipbook";
+      if (mode === "flipbook") updateFlip();
+      else renderer?.release();
+    }
     if (gutter) gutter.parentElement.hidden = mode === "3d";
     const modeSel = viewer.querySelector("#p5book-mode-sel");
     if (modeSel) modeSel.value = mode;
@@ -589,6 +768,7 @@ export function showViewer(book, rendering = false) {
   if (book._bleed > 0) {
     const chk = viewer.querySelector("#p5book-chk-bleed");
     chk.addEventListener("change", () => {
+      stopTurn();
       showBleed = chk.checked;
       viewItems = book._buildViewItems(showBleed);
       if (current >= viewItems.length) current = 0;
@@ -789,7 +969,8 @@ export function showViewer(book, rendering = false) {
   document.addEventListener("keydown", (e) => {
     // Ignore key events when focus is in an input/select/textarea
     if (
-      ["INPUT", "SELECT", "TEXTAREA"].includes(document.activeElement?.tagName)
+      (["INPUT", "SELECT", "TEXTAREA"].includes(document.activeElement?.tagName)
+        && document.activeElement.type !== "checkbox") || shortcutsDlg.open
     )
       return;
     if (e.key === "?" || e.key === "/") {
@@ -799,15 +980,12 @@ export function showViewer(book, rendering = false) {
     if (mode !== "flipbook") return;
     const prevKey = book._rtl ? "ArrowRight" : "ArrowLeft";
     const nextKey = book._rtl ? "ArrowLeft" : "ArrowRight";
-    if ((e.key === prevKey || e.key === "[") && current > 0) {
-      current = e.key === "[" ? 0 : current - 1;
-      renderFlipbook();
-    }
-    if (
-      (e.key === nextKey || e.key === "]") &&
-      current < viewItems.length - 1
-    ) {
-      current = e.key === "]" ? viewItems.length - 1 : current + 1;
+    if (e.key === prevKey || e.key === nextKey) {
+      e.preventDefault();
+      step(e.key === prevKey ? -1 : 1);
+    } else if ((e.key === "[" || e.key === "]") && viewItems.length) {
+      stopTurn();
+      current = e.key === "[" ? 0 : viewItems.length - 1;
       renderFlipbook();
     }
   });

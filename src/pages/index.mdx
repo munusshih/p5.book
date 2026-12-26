@@ -559,6 +559,23 @@ book.setViewerMode("flipbook"); // default page-by-page view
 
 Accepted values are `"flipbook"` (default), `"grid"`, and `"3d"`. Call this in `setup()` before the viewer opens.
 
+### book.setFlipAnimation( enabled )
+
+Check **flip** in the flipbook toolbar to turn pages by clicking, dragging, swiping, or using the arrow keys. Release a short, slow drag to let the sheet settle back. Facing pages show the artwork on both sides of the moving sheet. In a single-page preview, the top sheet peels away to reveal the next page.
+
+The animation starts off by default. To start with it enabled, add these lines in `setup()` before drawing pages.
+
+```js
+book.setFlipAnimation(true);
+book.setFlipDuration(600); // Milliseconds for a full turn
+```
+
+The viewer starts with motion off when the device requests reduced motion. Without WebGL, pages change instantly. Page turns only affect the preview.
+
+### book.setFlipDuration( ms )
+
+Set the duration of an automatic turn in milliseconds. The default is 600. Try 350 for quicker browsing. Dragging follows your pointer, and jumping several pages at once skips the animation.
+
 ### book.set3DBackground( color )
 
 Set the 3D viewer background. Accepts any CSS color string, or `null` for transparent (default).
