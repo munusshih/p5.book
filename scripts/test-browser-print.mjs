@@ -53,7 +53,7 @@ try {
     }, size);
     await p.locator("#p5book-next").click();
     assert.equal(await p.locator("#p5book-page-select").inputValue(), "1");
-    await p.locator("#p5book-btn-text").waitFor({ state: "attached" });
+    assert.equal(await p.locator(".p5book-toolbar button").filter({ hasText: /print/i }).count(), 1);
     await p.locator("#p5book-btn-print").click();
     await p.waitForFunction(() => window.printRequested);
     const path = dir + "/print.pdf";

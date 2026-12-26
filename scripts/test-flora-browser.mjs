@@ -2,8 +2,9 @@ import { chromium } from "playwright";
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import { resolve } from "node:path";
-// Serve ../p5-book-flora on 127.0.0.1:18497. Only the library response is
-// replaced. Chromium prints the actual prepared document through its PDF API.
+// Serve ../p5-book-flora on 127.0.0.1:18497. Use the local library and
+// configure the sketches for individual page export. Chromium prints the
+// prepared document through its PDF API.
 import assert from "node:assert/strict";
 const out = resolve(process.argv[2]);
 fs.mkdirSync(out, { recursive: true });
@@ -23,6 +24,11 @@ try {
       await p.route("**/p5.book.js*", (r) =>
         r.fulfill({ path: resolve("p5.book.js") }),
       );
+      await p.route("**/sketch.js*", async route => {
+        const response = await route.fetch();
+        const body = (await response.text()).replace(/\.setSpread\(\s*true\s*\)/g, ".setSpread(true, false)");
+        await route.fulfill({ response, body });
+      });
       await p.addInitScript(() => {
         window.print = () => (window.printRequested = true);
         // Count the main canvas independently, excluding spine, bleed and
@@ -66,12 +72,11 @@ try {
         errors.length,
       );
       assert.deepEqual(errors, []);
-      if (!(await p.locator("#p5book-btn-text").count())) {
+      if (!(await p.evaluate(() => window.drawnText.length))) {
         console.log("no live text");
         continue;
       }
-      const singlePages = p.locator("#p5book-btn-text");
-      await (await singlePages.isVisible() ? singlePages : p.locator("#p5book-btn-print")).click();
+      await p.locator("#p5book-btn-print").click();
       await p.waitForFunction(() => window.printRequested, null, {
         timeout: 180000,
       });
