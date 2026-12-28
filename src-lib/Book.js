@@ -1,6 +1,6 @@
 import { UNITS, MM_PER_UNIT } from "./constants.js";
 import { showViewer } from "./viewer.js";
-import { downloadPDF } from "./download.js";
+import { downloadPDF, setPageBoxes } from "./download.js";
 import { capturePrint } from "./print.js";
 import progressStyles from "./progress.css";
 
@@ -761,6 +761,7 @@ export class Book {
             [this.bleedWidth, this.bleedHeight],
             this.bleedWidth > this.bleedHeight ? "l" : "p",
           );
+        setPageBoxes(this._pdf, b);
         this._rawCanvases.push(rawCanvas);
         const fmt = this._imageType === "png" ? "image/png" : "image/jpeg";
         const pdfFmt = this._imageType === "png" ? "PNG" : "JPEG";
@@ -915,6 +916,7 @@ export class Book {
       const isSolo = ri === null;
       const pageW = isSolo ? soloW : spreadW;
       if (i > 0) pdf.addPage([pageW, soloH], orientationFor(pageW, soloH));
+      setPageBoxes(pdf, b);
 
       const _fmt = this._imageType === "png" ? "image/png" : "image/jpeg";
       const _pdfFmt = this._imageType === "png" ? "PNG" : "JPEG";
@@ -985,6 +987,7 @@ export class Book {
 
     indices.forEach((idx, i) => {
       if (i > 0) pdf.addPage([pageW, pageH], orientation);
+      setPageBoxes(pdf, b);
       pdf.addImage(
         this._pageImages[idx],
         _pdfFmt,
