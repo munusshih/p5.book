@@ -197,6 +197,21 @@ function drawPage(pdf, book, index, fonts, measure, offset, clipWidth, right) {
   return true;
 }
 
+// jsPDF stores page boxes in points. Use the actual sheet, which may be a spread.
+export function setPageBoxes(pdf, bleed) {
+  if (!bleed) return;
+  const { pageContext } = pdf.internal.getCurrentPageInfo();
+  const { mediaBox } = pageContext;
+  const inset = bleed * pdf.internal.scaleFactor;
+  pageContext.trimBox = {
+    bottomLeftX: mediaBox.bottomLeftX + inset,
+    bottomLeftY: mediaBox.bottomLeftY + inset,
+    topRightX: mediaBox.topRightX - inset,
+    topRightY: mediaBox.topRightY - inset,
+  };
+  pageContext.bleedBox = { ...mediaBox };
+}
+
 export async function downloadPDF(book, name, pairs) {
   const b = book._bleed,
     h = book.bleedHeight;
@@ -219,22 +234,7 @@ export async function downloadPDF(book, name, pairs) {
     const [left, right] = pair,
       w = width(pair);
     if (i) pdf.addPage([w, h], orient(w));
-    if (b) {
-      const k = pdf.internal.scaleFactor;
-      const { pageContext } = pdf.internal.getCurrentPageInfo();
-      pageContext.trimBox = {
-        bottomLeftX: b * k,
-        bottomLeftY: b * k,
-        topRightX: (w - b) * k,
-        topRightY: (h - b) * k,
-      };
-      pageContext.bleedBox = {
-        bottomLeftX: 0,
-        bottomLeftY: 0,
-        topRightX: w * k,
-        topRightY: h * k,
-      };
-    }
+    setPageBoxes(pdf, b);
     drawPage(
       pdf,
       book,
