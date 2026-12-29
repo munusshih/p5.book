@@ -1506,45 +1506,85 @@ export class Book {
     );
   }
 
+  /**
+   * _wrapStarts[i] is the index in the input string where display line i begins.
+   * textBox() uses it to return the unplaced remainder as a slice of the
+   * original string, so soft wraps are not turned into paragraph breaks when
+   * the overflow flows into another box.
+   */
+  static _wrapStarts = [];
+
   static _wrapText(p, str, maxW) {
     const out = [];
+    const starts = [];
+    Book._wrapStarts = starts;
+    let paraStart = 0;
     for (const para of str.split("\n")) {
       if (para === "") {
         out.push("");
+        starts.push(paraStart);
+        paraStart += para.length + 1;
         continue;
       }
       // If the paragraph contains any CJK, wrap character-by-character
       const hasCJK = Array.from(para).some(Book._isCJK);
       if (hasCJK) {
         let line = "";
+        let lineStart = -1;
+        let i = paraStart;
         for (const char of para) {
           if (char === " ") {
             // spaces: add to line but don't start a new line with a space
             if (line) line += char;
+            i += char.length;
             continue;
           }
           const candidate = line + char;
           if (line && p.textWidth(candidate) > maxW) {
             out.push(line.trimEnd());
+            starts.push(lineStart);
             line = char;
+            lineStart = i;
           } else {
+            if (!line) lineStart = i;
             line = candidate;
           }
+          i += char.length;
         }
-        if (line.trimEnd()) out.push(line.trimEnd());
+        if (line.trimEnd()) {
+          out.push(line.trimEnd());
+          starts.push(lineStart);
+        }
       } else {
         // Latin / word-level wrapping
         let line = "";
-        for (const word of para.split(" ")) {
-          if (!word) continue;
+        let lineStart = -1;
+        const paraEnd = paraStart + para.length;
+        let i = paraStart;
+        while (i < paraEnd) {
+          while (i < paraEnd && str[i] === " ") i++;
+          if (i >= paraEnd) break;
+          let j = i;
+          while (j < paraEnd && str[j] !== " ") j++;
+          const word = str.slice(i, j);
           const candidate = line ? line + " " + word : word;
           if (line && p.textWidth(candidate) > maxW) {
             out.push(line);
+            starts.push(lineStart);
             line = word;
-          } else line = candidate;
+            lineStart = i;
+          } else {
+            if (!line) lineStart = i;
+            line = candidate;
+          }
+          i = j;
         }
-        if (line) out.push(line);
+        if (line) {
+          out.push(line);
+          starts.push(lineStart);
+        }
       }
+      paraStart += para.length + 1;
     }
     return out;
   }
@@ -1588,6 +1628,7 @@ export class Book {
 
     if (this._rtl) p.drawingContext.direction = prevDir;
 
-    return lines.slice(lineIdx).join("\n");
+    if (lineIdx >= lines.length) return "";
+    return str.slice(Book._wrapStarts[lineIdx]);
   }
 }
