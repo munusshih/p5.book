@@ -1,0 +1,12 @@
+cff-version: 1.2.0
+message: "If you use this software, please cite it as below."
+type: software
+title: "p5.book"
+authors:
+  - given-names: "Munus"
+    family-names: "Shih"
+    orcid: "https://orcid.org/0009-0002-7314-1587"
+repository-code: "https://github.com/munusshih/p5.book"
+url: "https://p5-book.vercel.app/"
+license: MIT
+abstract: "PDF book generator addon for p5.js 2.x"
